@@ -121,6 +121,39 @@
 .tcg-card.small .tcg-gem, .tcg-card.small .tcg-shield { width: 26px; height: 26px; }
 .tcg-card.small .tcg-gem span, .tcg-card.small .tcg-shield { font-size: 13px; }
 
+/*
+ * Wide, short cards, used by the combat screen when the normal cards don't
+ * fit the window (it adds .wide-cards to the battlefield; see #fitBattlefield):
+ * portrait on the left of the name and health bar, abilities in a 2 × 2 grid
+ * below (at most 4), and a death rattle on its own line under the grid.
+ * Cooldown pips are left out; a cooling ability still shows its ⏳ countdown,
+ * and the tooltip has the rest.
+ */
+.wide-cards .tcg-card {
+  flex: 0 0 290px; width: min(290px, 100%); min-height: 0; padding: 10px 10px 20px; margin: 12px 6px 16px;
+  display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-areas: "portrait ribbon" "portrait health" "text text";
+  gap: 4px 8px; font-size: 12px;
+}
+.wide-cards .tcg-card .tcg-portrait { grid-area: portrait; width: 84px; height: 64px; border-width: 4px; }
+.wide-cards .tcg-card .tcg-portrait span { font-size: 38px; }
+.wide-cards .tcg-card .tcg-ribbon { grid-area: ribbon; align-self: end; margin: 0 4px 0 0; padding: 4px 14px; font-size: 14px; }
+.wide-cards .tcg-card .health-bar { grid-area: health; align-self: start; margin: 2px 8px 0 4px; }
+.wide-cards .tcg-card .tcg-textbox {
+  grid-area: text; margin: 2px 0 0; padding: 6px 6px 4px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 10px; align-content: start;
+}
+/* The death rattle, status icons, planned action and footer span the whole width */
+.wide-cards .tcg-card .tcg-textbox > :not(.tcg-ability),
+.wide-cards .tcg-card .tcg-textbox > .tcg-ability.death-rattle { grid-column: 1 / -1; }
+.wide-cards .tcg-card .tcg-ability { gap: 3px; min-width: 0; }
+.wide-cards .tcg-card .tcg-ability:not(.death-rattle) .pips { display: none; }
+.wide-cards .tcg-card .tcg-ability .pips { min-width: 0; }
+.wide-cards .tcg-card .tcg-ability .ability-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wide-cards .tcg-card .tcg-ability b { font-size: 12px; }
+.wide-cards .tcg-card .tcg-ability.death-rattle { margin: 1px 0 0; padding-top: 2px; }
+.wide-cards .tcg-card .tcg-status { min-height: 16px; font-size: 13px; }
+.wide-cards .tcg-card .tcg-badge { width: 38px; height: 38px; font-size: 17px; }
+
 .card-grid { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: center; padding: 10px 0 6px; }
 .card-row { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; }
 .roster-cell { display: flex; flex-direction: column; align-items: center; }
