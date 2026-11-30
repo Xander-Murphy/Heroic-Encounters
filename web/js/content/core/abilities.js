@@ -19,7 +19,7 @@ export const STATUS = Object.freeze({
   taunt: status({ name: 'Taunted', icon: '📣', type: 'taunt', category: 'physical', duration: 2 }),
   guard: status({ name: 'Guarded', icon: '🧱', type: 'buff', category: 'physical', magnitude: 4, duration: 2, stat: 'defense' }),
   rally: status({ name: 'Rallied', icon: '🚩', type: 'buff', category: 'physical', magnitude: 4, duration: 2, stat: 'defense' }),
-  rejuvenation: status({ name: 'Rejuvenation', icon: '🌱', type: 'heal_over_time', category: 'magical', magnitude: 12, duration: 3 }),
+  rejuvenation: status({ name: 'Rejuvenation', icon: '🌱', type: 'heal_over_time', category: 'magical', magnitude: 16, duration: 3 }),
   rooted: status({ name: 'Rooted', icon: '🌿', type: 'debuff', category: 'magical', magnitude: 4, duration: 2, stat: 'speed' }),
   creepingRot: status({ name: 'Creeping Rot', icon: '🦠', type: 'damage_over_time', category: 'disease', magnitude: 8, duration: 3, tickSchool: 'shadow' }),
   frailty: status({ name: 'Curse of Frailty', icon: '🕯️', type: 'debuff', category: 'curse', magnitude: 5, duration: 3, stat: 'defense' }),
@@ -77,7 +77,7 @@ export const HERO_ABILITIES = Object.freeze({
   rally: ability({ id: 'rally', name: 'Rally', description: '+4 defense to every ally for 2 rounds.', cooldown: 4, target: 'all_allies', effects: [applies(STATUS.rally)], animation: 'burst' }),
 
   // Brannoc — Wildheart / Grove
-  rejuvenate: ability({ id: 'rejuvenate', name: 'Rejuvenate', description: 'Heal one ally 12 per round for 3 rounds.', cooldown: 2, target: 'single_ally', school: 'nature', effects: [applies(STATUS.rejuvenation)] }),
+  rejuvenate: ability({ id: 'rejuvenate', name: 'Rejuvenate', description: 'Heal one ally 16 per round for 3 rounds.', cooldown: 2, target: 'single_ally', school: 'nature', effects: [applies(STATUS.rejuvenation)] }),
   entanglingRoots: ability({ id: 'entangling_roots', name: 'Entangling Roots', description: 'Nature damage and -4 speed for 2 rounds.', power: 18, cooldown: 2, school: 'nature', effects: [damage, applies(STATUS.rooted)] }),
   thornBurst: ability({ id: 'thorn_burst', name: 'Thorn Burst', description: 'Nature damage to every enemy.', power: 17, cooldown: 3, target: 'all_enemies', school: 'nature', effects: [damage], animation: 'burst' }),
 
