@@ -24,7 +24,7 @@ export const CORE_DUNGEONS = Object.freeze([
     waves: [
       { enemies: ['core:fen_ravager', 'core:mire_guardian', 'core:fen_ravager'], min: 2, max: 3 },
       { enemies: ['core:bog_viper', 'core:moss_shambler', 'core:thornlasher'], min: 2, max: 3 },
-      { enemies: ['core:serpent_mystic', 'core:moss_shambler', 'core:bog_viper'], min: 3, max: 3 },
+      { enemies: ['core:serpent_mystic', 'core:moss_shambler', 'core:thornlasher'], min: 2, max: 3 },
     ],
     boss: 'core:vexmaw',
   }),

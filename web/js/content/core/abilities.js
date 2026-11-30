@@ -30,7 +30,7 @@ export const STATUS = Object.freeze({
   smokeBomb: status({ name: 'Smoke Bomb', icon: '💨', type: 'immunity', category: 'physical', duration: 1, schools: ['physical'] }),
   marked: status({ name: 'Marked for Death', icon: '🎯', type: 'debuff', category: 'physical', magnitude: 6, duration: 2, stat: 'defense' }),
   frenzy: status({ name: 'Ravenous Frenzy', icon: '🩸', type: 'buff', category: 'physical', magnitude: 8, duration: 99, stat: 'attack' }),
-  carapace: status({ name: 'Hardened Carapace', icon: '🐚', type: 'buff', category: 'physical', magnitude: 6, duration: 99, stat: 'defense' }),
+  carapace: status({ name: 'Hardened Carapace', icon: '🐚', type: 'buff', category: 'physical', magnitude: 3, duration: 99, stat: 'defense' }),
   rage: status({ name: 'Blind Rage', icon: '👹', type: 'buff', category: 'physical', magnitude: 10, duration: 99, stat: 'attack' }),
   resolve: status({ name: "Captain's Resolve", icon: '⚓', type: 'buff', category: 'physical', magnitude: 8, duration: 99, stat: 'attack' }),
   lastStand: status({ name: 'Last Stand', icon: '🍺', type: 'heal_over_time', category: 'physical', magnitude: 15, duration: 3 }),
