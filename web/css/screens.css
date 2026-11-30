@@ -45,6 +45,8 @@
   background: linear-gradient(135deg, color-mix(in srgb, var(--theme-color, var(--gold)) 22%, var(--card-background)), var(--card-background));
 }
 .dungeon-card.selected { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 16px color-mix(in srgb, var(--gold) 60%, transparent); }
+.dungeon-card.locked { filter: grayscale(0.85) brightness(0.75); }
+.dungeon-card .lock-requirement { margin-top: 4px; font-weight: bold; color: var(--gold); }
 .dungeon-icon { font-size: 42px; line-height: 1; }
 .dungeon-info { min-width: 0; }
 .dungeon-info p { font-size: 0.9rem; margin: 4px 0; }

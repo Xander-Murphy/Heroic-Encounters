@@ -57,6 +57,15 @@ export const ENEMY_TYPES = Object.freeze(['physical', 'caster']);
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object ?? {}, key);
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+/** Unlock rules built-in heroes and dungeons may carry (see progression/UnlockPolicy.js). */
+const UNLOCK_TYPES = ['default', 'level', 'achievement', 'clear'];
+
+const normalizeUnlock = (definition, context) => {
+  if (!isPlainObject(definition.unlock)) return null;
+  const type = context.choice(definition.unlock, 'type', 'unlock.type', UNLOCK_TYPES, { fallback: 'default' });
+  return type === 'default' ? { type } : { type, value: definition.unlock.value };
+};
+
 /** Collects errors with a path, e.g. "abilities[1].effects[0].status.duration". */
 class ValidationContext {
   constructor() {
@@ -336,10 +345,8 @@ class HeroValidator extends CharacterValidator {
     value.className = context.text(definition, 'className', 'className', { max: LIMITS.shortText });
     value.specialization = context.text(definition, 'specialization', 'specialization', { max: LIMITS.shortText, required: false });
     value.role = context.choice(definition, 'role', 'role', HERO_ROLES, { fallback: 'damage' });
-    if (isPlainObject(definition.unlock)) {
-      const type = context.choice(definition.unlock, 'type', 'unlock.type', ['default', 'level', 'achievement'], { fallback: 'default' });
-      value.unlock = type === 'default' ? { type } : { type, value: definition.unlock.value };
-    }
+    const unlock = normalizeUnlock(definition, context);
+    if (unlock) value.unlock = unlock;
     return value;
   }
 }
@@ -379,7 +386,7 @@ class EnemyValidator extends CharacterValidator {
 
 class DungeonValidator extends DefinitionValidator {
   normalize(definition, context) {
-    return {
+    const value = {
       id: context.id(definition, 'id', 'id'),
       kind: 'dungeon',
       name: context.text(definition, 'name', 'name', { max: LIMITS.name }),
@@ -404,6 +411,9 @@ class DungeonValidator extends DefinitionValidator {
       }),
       boss: context.id(definition, 'boss', 'boss'),
     };
+    const unlock = normalizeUnlock(definition, context);
+    if (unlock) value.unlock = unlock;
+    return value;
   }
 }
 
