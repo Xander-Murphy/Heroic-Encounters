@@ -11,7 +11,6 @@ export const STATUS = Object.freeze({
   arcaneVulnerability: status({ name: 'Arcane Vulnerability', icon: '🌀', type: 'debuff', category: 'magical', magnitude: 15, duration: 2, schools: ['arcane'], stat: 'resistance' }),
   manaWard: status({ name: 'Mana Ward', icon: '🔷', type: 'buff', category: 'magical', magnitude: 20, duration: 2, schools: ['physical', 'arcane', 'fire', 'frost', 'holy', 'nature', 'shadow'], stat: 'resistance' }),
   physicalImmunity: status({ name: 'Evasion', icon: '💨', type: 'immunity', category: 'physical', duration: 1, schools: ['physical'] }),
-  magicalImmunity: status({ name: 'Shadow Veil', icon: '🌑', type: 'immunity', category: 'magical', duration: 1, schools: ['arcane', 'fire', 'frost', 'holy', 'nature', 'shadow'] }),
   poison: status({ name: 'Poison', icon: '☠️', type: 'damage_over_time', category: 'poison', magnitude: 9, duration: 3, tickSchool: 'nature' }),
   steadyStance: status({ name: 'Steady Stance', icon: '🛡️', type: 'buff', category: 'physical', magnitude: 7, duration: 2, stat: 'defense' }),
   armorBreak: status({ name: 'Armor Break', icon: '🔨', type: 'debuff', category: 'physical', magnitude: 4, duration: 2, stat: 'defense' }),
@@ -55,7 +54,7 @@ export const HERO_ABILITIES = Object.freeze({
   // Genjo — Rogue / Subtlety
   backstab: ability({ id: 'backstab', name: 'Backstab', description: 'Heavy physical damage to one enemy.', power: 28, cooldown: 2, effects: [damage] }),
   evasion: ability({ id: 'evasion', name: 'Evasion', description: 'Immune to physical damage this round. Acts first.', cooldown: 4, target: 'self', priority: 10, effects: [applies(STATUS.physicalImmunity)] }),
-  shadowVeil: ability({ id: 'shadow_veil', name: 'Shadow Veil', description: 'Immune to magic this round and shrug off harmful magic. Acts first.', cooldown: 4, target: 'self', school: 'shadow', priority: 10, effects: [applies(STATUS.magicalImmunity), CLEANSE_ALL] }),
+  hemorrhage: ability({ id: 'hemorrhage', name: 'Hemorrhage', description: 'Physical damage that leaves the target bleeding.', power: 18, cooldown: 2, effects: [damage, applies(STATUS.bleed)] }),
 
   // Scatter — Ranger / Survival
   venomArrow: ability({ id: 'venom_arrow', name: 'Venom Arrow', description: 'Physical damage plus poison for 3 rounds.', power: 20, cooldown: 3, effects: [damage, applies(STATUS.poison)], animation: 'arrow' }),
