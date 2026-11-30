@@ -16,7 +16,7 @@ export const RENOWN = Object.freeze({
 
 /**
  * Applies everything that happens in the game to the player's Profile:
- * renown and levels, achievements, hero unlocks, mastery, codex and the
+ * renown and levels, achievements, hero and dungeon unlocks, mastery, codex and the
  * daily streak. Saves after each change and announces what was earned on
  * the event bus (for toasts and analytics).
  */
@@ -26,7 +26,7 @@ export class ProgressionService {
     this.store = store;
     this.library = library;
     this.events = events;
-    this.unlocks = new UnlockPolicy(profile);
+    this.unlocks = new UnlockPolicy(profile, { nameOf: (id) => library.get(id)?.name ?? null });
   }
 
   // --- Queries ---------------------------------------------------------------
@@ -37,6 +37,16 @@ export class ProgressionService {
 
   availableHeroes() {
     return this.library.heroes().filter((hero) => this.isHeroAvailable(hero));
+  }
+
+  /**
+   * Built-in dungeons unlock in order. One the player has already cleared
+   * (before dungeons were gated, or in a daily challenge) stays open.
+   */
+  isDungeonAvailable(dungeonDefinition) {
+    return this.library.meta(dungeonDefinition.id)?.source !== ContentSource.CORE
+      || this.unlocks.isUnlocked(dungeonDefinition)
+      || this.profile.hasCleared(dungeonDefinition.id);
   }
 
   achievementContext() {
@@ -72,7 +82,7 @@ export class ProgressionService {
 
   /**
    * Score a finished run and return a report for the summary screen:
-   * { renown, lines: [{label, amount}], levelsGained, level, achievements, heroesUnlocked, dailyWon, streak }
+   * { renown, lines: [{label, amount}], levelsGained, level, achievements, heroesUnlocked, dungeonsUnlocked, dailyWon, streak }
    */
   completeRun(run) {
     const report = this.#newReport();
@@ -138,8 +148,9 @@ export class ProgressionService {
 
   #newReport() {
     return {
-      renown: 0, lines: [], levelsGained: 0, achievements: [], heroesUnlocked: [],
-      unlockedBefore: new Set(this.#unlockedCoreHeroIds()), levelBefore: this.profile.level,
+      renown: 0, lines: [], levelsGained: 0, achievements: [], heroesUnlocked: [], dungeonsUnlocked: [],
+      unlockedBefore: new Set(this.#unlockedCoreHeroIds()), dungeonsBefore: new Set(this.#availableCoreDungeonIds()),
+      levelBefore: this.profile.level,
     };
   }
 
@@ -176,7 +187,12 @@ export class ProgressionService {
       .filter((id) => !report.unlockedBefore.has(id))
       .map((id) => this.library.get(id));
     report.heroesUnlocked.forEach((hero) => this.events?.emit('hero.unlocked', { id: hero.id, name: hero.name }));
+    report.dungeonsUnlocked = this.#availableCoreDungeonIds()
+      .filter((id) => !report.dungeonsBefore.has(id))
+      .map((id) => this.library.get(id));
+    report.dungeonsUnlocked.forEach((dungeon) => this.events?.emit('dungeon.unlocked', { id: dungeon.id, name: dungeon.name }));
     delete report.unlockedBefore;
+    delete report.dungeonsBefore;
     delete report.levelBefore;
 
     this.#save();
@@ -187,6 +203,12 @@ export class ProgressionService {
     return this.library.heroes({ source: ContentSource.CORE })
       .filter((hero) => this.unlocks.isUnlocked(hero))
       .map((hero) => hero.id);
+  }
+
+  #availableCoreDungeonIds() {
+    return this.library.dungeons({ source: ContentSource.CORE })
+      .filter((dungeon) => this.isDungeonAvailable(dungeon))
+      .map((dungeon) => dungeon.id);
   }
 
   #save() {

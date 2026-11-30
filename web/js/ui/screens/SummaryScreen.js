@@ -60,7 +60,8 @@ export class SummaryScreen extends Screen {
       report.achievements.length ? h('div', {}, h('h3', {}, 'Achievements'), h('ul', { class: 'achievement-mini' },
         report.achievements.map((achievement) => h('li', {}, h('span', {}, achievement.icon), ' ', h('b', {}, achievement.name), h('span', { class: 'muted' }, ` — ${achievement.description}`))))) : null,
       report.heroesUnlocked.length ? h('div', {}, h('h3', {}, 'New heroes unlocked!'),
-        h('div', { class: 'card-row small-cards' }, report.heroesUnlocked.map((hero) => characterCard(this.services.library.instantiate(hero.id), { classes: 'small' })))) : null);
+        h('div', { class: 'card-row small-cards' }, report.heroesUnlocked.map((hero) => characterCard(this.services.library.instantiate(hero.id), { classes: 'small' })))) : null,
+      report.dungeonsUnlocked?.map((dungeon) => h('p', { class: 'celebrate' }, `${dungeon.icon} New dungeon unlocked: ${dungeon.name}!`)));
   }
 
   #communityActions(run) {

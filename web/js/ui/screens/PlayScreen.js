@@ -15,7 +15,8 @@ export class PlayScreen extends Screen {
   enter() {
     const available = new Set(this.services.progression.availableHeroes().map((hero) => hero.id));
     this.team = this.app.session.lastTeam.filter((id) => available.has(id));
-    this.dungeonId = this.app.session.lastDungeonId;
+    const lastDungeon = this.services.library.get(this.app.session.lastDungeonId);
+    this.dungeonId = lastDungeon && this.services.progression.isDungeonAvailable(lastDungeon) ? lastDungeon.id : null;
     this.filter = 'all';
     this.listen('content.imported', () => this.refresh());
   }
@@ -96,25 +97,27 @@ export class PlayScreen extends Screen {
   }
 
   #dungeons() {
-    const { library, profile } = this.services;
+    const { library, profile, progression } = this.services;
     return h('div', { class: 'dungeon-grid' }, library.dungeons().map((dungeon) => {
       const playable = library.isPlayable(dungeon);
+      const unlocked = progression.isDungeonAvailable(dungeon);
       const meta = library.meta(dungeon.id);
       const record = profile.dungeonRecord(dungeon.id);
       const boss = library.get(dungeon.boss);
       return h('button', {
-        class: ['dungeon-card', `theme-${dungeon.theme}`, this.dungeonId === dungeon.id && 'selected'],
-        disabled: !playable,
+        class: ['dungeon-card', `theme-${dungeon.theme}`, this.dungeonId === dungeon.id && 'selected', !unlocked && 'locked'],
+        disabled: !playable || !unlocked,
         'aria-pressed': String(this.dungeonId === dungeon.id),
         onclick: () => { this.dungeonId = dungeon.id; this.refresh(); },
       },
-      h('div', { class: 'dungeon-icon' }, dungeon.icon),
+      h('div', { class: 'dungeon-icon' }, unlocked ? dungeon.icon : '🔒'),
       h('div', { class: 'dungeon-info' },
         h('b', {}, dungeon.name),
         h('div', { class: 'stars', title: `Difficulty ${dungeon.difficulty}` }, '★'.repeat(dungeon.difficulty), h('span', { class: 'muted' }, '★'.repeat(5 - dungeon.difficulty))),
         h('p', {}, dungeon.description),
         h('small', { class: 'muted' }, `${plural(dungeon.waves.length, 'wave')} · Boss: ${boss?.name ?? 'missing!'}`),
         meta.source !== ContentSource.CORE ? h('small', { class: 'muted' }, meta.source === ContentSource.IMPORTED ? ` · by ${dungeon.author || meta.origin?.author || 'a friend'}` : ' · your dungeon') : null,
+        unlocked ? null : h('div', { class: 'lock-requirement' }, `🔒 ${progression.unlocks.requirement(dungeon)} to unlock`),
         record.runs ? h('div', { class: 'record' }, `Cleared ${record.wins}/${record.runs}`, record.bestRounds ? ` · best ${record.bestRounds} rounds` : '') : null,
         playable ? null : h('div', { class: 'warning' }, `Missing ${plural(library.missingDependencies(dungeon).length, 'enemy', 'enemies')} — re-import it from its creator.`)));
     }));
@@ -131,7 +134,7 @@ export class PlayScreen extends Screen {
       return h('button', { class: 'primary big', disabled: true }, `Choose ${missing} more ${missing === 1 ? 'hero' : 'heroes'}`);
     }
     const dungeon = this.services.library.get(this.dungeonId);
-    if (!dungeon || !this.services.library.isPlayable(dungeon)) {
+    if (!dungeon || !this.services.library.isPlayable(dungeon) || !this.services.progression.isDungeonAvailable(dungeon)) {
       return h('button', { class: 'primary big next-step', onclick: () => this.#showDungeons() }, 'Choose a dungeon ↓');
     }
     return h('button', {

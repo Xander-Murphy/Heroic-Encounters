@@ -76,6 +76,28 @@ describe('ProgressionService', () => {
     assert.ok(unlocked.includes('Elara'), 'level unlock');
   });
 
+  it('unlocks each built-in dungeon by clearing the one before it', () => {
+    const { library, progression, profile } = setup();
+    const available = () => library.dungeons({ source: 'core' }).filter((dungeon) => progression.isDungeonAvailable(dungeon)).map((dungeon) => dungeon.id);
+    assert.deepEqual(available(), ['core:emberdeep']);
+    assert.equal(progression.unlocks.requirement(library.get('core:fens')), 'Clear Emberdeep Chasm');
+
+    const report = progression.completeRun(wonRun(library));
+    assert.deepEqual(report.dungeonsUnlocked.map((dungeon) => dungeon.id), ['core:fens']);
+    assert.deepEqual(available(), ['core:emberdeep', 'core:fens']);
+
+    profile.recordDungeonRun('core:fens', true, 20);
+    assert.deepEqual(available(), ['core:emberdeep', 'core:fens', 'core:hollow']);
+  });
+
+  it('keeps a dungeon open once it has been cleared, even out of order', () => {
+    const { library, progression, profile } = setup();
+    profile.recordDungeonRun('core:hollow', false, 12);
+    assert.equal(progression.isDungeonAvailable(library.get('core:hollow')), false, 'attempting is not enough');
+    profile.recordDungeonRun('core:hollow', true, 30);
+    assert.equal(progression.isDungeonAvailable(library.get('core:hollow')), true);
+  });
+
   it('awards the daily bonus once and emits analytics events', () => {
     const { library, progression, seen } = setup();
     const first = progression.completeRun(wonRun(library, { tags: { daily: '2026-10-21' } }));
