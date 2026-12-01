@@ -56,7 +56,7 @@ export const CORE_HEROES = Object.freeze([
   }),
   hero({
     id: 'core:morwen', name: 'Morwen', className: 'Hexer', specialization: 'Affliction', portrait: '🕯️', theme: 'violet',
-    health: 80, attack: 22, defense: 0, speed: 6, basicAttackSchool: 'shadow', resistances: { shadow: 15 },
+    health: 95, attack: 22, defense: 0, speed: 6, basicAttackSchool: 'shadow', resistances: { shadow: 15 },
     abilities: [A.drainLife, A.creepingRot, A.curseOfFrailty],
     lore: 'Patient, polite, and quietly rotting everything in the room.',
     unlock: { type: 'level', value: 5 },
