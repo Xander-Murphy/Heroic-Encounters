@@ -91,11 +91,13 @@ describe('Hero progression in runs', () => {
     assert.equal(koryne.health, koryne.maxHealth);
     assert.equal(koryne.attack, base.attack + 2);
 
-    for (const hero of session.startDaily().party) {
-      const untrained = library.instantiate(hero.contentId);
-      assert.equal(hero.maxHealth, untrained.maxHealth);
-      assert.equal(hero.attack, untrained.attack);
-    }
+    // Compare with an untrained player's daily: the day's twist can change stats too (e.g. +12 attack)
+    const untrained = setup().session.startDaily().party;
+    session.startDaily().party.forEach((hero, index) => {
+      assert.equal(hero.contentId, untrained[index].contentId);
+      assert.equal(hero.maxHealth, untrained[index].maxHealth);
+      assert.equal(hero.attack, untrained[index].attack);
+    });
   });
 });
 
