@@ -1,4 +1,5 @@
 import { addDays, dateKey } from './dates.js';
+import { canTrain, heroLevelInfo, normalizePoints, pointsForLevel, pointsSpent } from './HeroLevels.js';
 
 /** Renown needed to go from `level` to `level + 1`. */
 export const renownForNextLevel = (level) => 150 + 100 * (level - 1);
@@ -26,6 +27,7 @@ export const defaultProfileData = () => ({
   renown: 0,
   achievements: {}, // id -> timestamp
   heroStats: {}, // heroId -> { runs, wins }
+  heroProgress: {}, // heroId -> { xp, points: { stat: spent }, pointsAt } (see HeroLevels.js)
   dungeonStats: {}, // dungeonId -> { runs, wins, bestRounds }
   codex: {}, // enemyId -> times encountered
   stats: {
@@ -50,6 +52,7 @@ export class Profile {
       ...data,
       stats: { ...defaults.stats, ...(data.stats ?? {}) },
       daily: { ...defaults.daily, ...(data.daily ?? {}) },
+      heroProgress: { ...(data.heroProgress ?? {}) },
     };
   }
 
@@ -142,6 +145,59 @@ export class Profile {
   masteryFor(heroId) {
     const wins = this.heroWins(heroId);
     return [...MASTERY].reverse().find((tier) => wins >= tier.wins) ?? null;
+  }
+
+  // --- Hero levels and skill points ----------------------------------------------
+
+  #heroProgress(heroId) {
+    return this.data.heroProgress[heroId] ?? { xp: 0, points: {}, pointsAt: 0 };
+  }
+
+  /** { level, intoLevel, needed } for one hero; `needed` is null at the level cap. */
+  heroLevelInfo(heroId) {
+    return heroLevelInfo(this.#heroProgress(heroId).xp);
+  }
+
+  heroLevel(heroId) {
+    return this.heroLevelInfo(heroId).level;
+  }
+
+  /** Adds experience and returns how many levels the hero gained. */
+  addHeroXp(heroId, amount) {
+    const entry = this.#heroProgress(heroId);
+    const before = heroLevelInfo(entry.xp).level;
+    this.data.heroProgress[heroId] = { ...entry, xp: entry.xp + Math.max(0, Math.round(amount)) };
+    return this.heroLevel(heroId) - before;
+  }
+
+  /** Points spent per stat, e.g. { health: 2, attack: 1 }. */
+  heroPoints(heroId) {
+    const entry = this.#heroProgress(heroId);
+    return normalizePoints(entry.points, heroLevelInfo(entry.xp).level);
+  }
+
+  unspentPoints(heroId) {
+    return pointsForLevel(this.heroLevel(heroId)) - pointsSpent(this.heroPoints(heroId));
+  }
+
+  /** Spend one point on a stat. Returns false if there is no point to spend or the stat is maxed. */
+  trainStat(heroId, statId) {
+    const points = this.heroPoints(heroId);
+    if (!canTrain(points, this.heroLevel(heroId), statId)) return false;
+    this.#setPoints(heroId, { ...points, [statId]: (points[statId] ?? 0) + 1 });
+    return true;
+  }
+
+  /** Give back every point spent on a hero, for free. */
+  resetHeroPoints(heroId) {
+    if (pointsSpent(this.heroPoints(heroId)) === 0) return false;
+    this.#setPoints(heroId, {});
+    return true;
+  }
+
+  #setPoints(heroId, points) {
+    // pointsAt lets cloud sync keep the most recent allocation (see cloudSave.js)
+    this.data.heroProgress[heroId] = { ...this.#heroProgress(heroId), points, pointsAt: Date.now() };
   }
 
   recordDungeonRun(dungeonId, won, rounds) {

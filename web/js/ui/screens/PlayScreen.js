@@ -2,6 +2,7 @@ import { ContentSource } from '../../content/ContentLibrary.js';
 import { h, plural, scrollToElement } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
 import { characterCard } from '../components/Card.js';
+import { trainButton } from '../components/TrainingDialog.js';
 import { emptyState, tabs } from '../components/widgets.js';
 import { ROLE_ICONS } from '../themes.js';
 
@@ -65,7 +66,7 @@ export class PlayScreen extends Screen {
     const count = (key) => all.filter(sources[key]).length;
 
     const cards = shown.map((definition) => {
-      const hero = library.instantiate(definition.id);
+      const hero = progression.createHero(definition.id);
       const available = progression.isHeroAvailable(definition);
       const position = this.team.indexOf(definition.id);
       const mastery = profile.masteryFor(definition.id);
@@ -80,7 +81,10 @@ export class PlayScreen extends Screen {
         }),
         meta.source !== ContentSource.CORE
           ? h('small', { class: 'card-caption' }, meta.source === ContentSource.IMPORTED ? `by ${definition.author || meta.origin?.author || 'a friend'}` : 'Your creation')
-          : null);
+          : null,
+        available ? h('div', { class: 'hero-progress' },
+          h('small', { class: 'card-caption' }, `Level ${profile.heroLevel(definition.id)}`),
+          profile.unspentPoints(definition.id) > 0 ? trainButton(this.app, definition.id, () => this.refresh()) : null) : null);
     });
 
     return h('div', {},

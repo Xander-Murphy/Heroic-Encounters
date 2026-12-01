@@ -2,7 +2,7 @@ import { mergeSaves, sanitizeSave } from '../persistence/cloudSave.js';
 import { Profile } from '../progression/Profile.js';
 
 /** Gameplay events after which progress is worth syncing. */
-const SYNC_EVENTS = ['run.finished', 'achievement.unlocked', 'level.up', 'content.created', 'content.shared', 'content.imported'];
+const SYNC_EVENTS = ['run.finished', 'achievement.unlocked', 'level.up', 'hero.trained', 'content.created', 'content.shared', 'content.imported'];
 
 /** JSON with object keys sorted, so saves that differ only in key order compare equal. */
 const stable = (value) => {

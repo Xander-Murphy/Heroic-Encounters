@@ -4,6 +4,7 @@ import { Toaster } from './components/Toast.js';
 import { hideTooltip } from './components/Tooltip.js';
 import { h } from './dom.js';
 import { GameSession } from './GameSession.js';
+import { ArmoryScreen } from './screens/ArmoryScreen.js';
 import { CombatScreen } from './screens/CombatScreen.js';
 import { CommunityScreen } from './screens/CommunityScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
@@ -25,6 +26,7 @@ const SCREENS = Object.freeze({
   'edit-hero': HeroEditorScreen,
   'edit-enemy': EnemyEditorScreen,
   'edit-dungeon': DungeonEditorScreen,
+  armory: ArmoryScreen,
   community: CommunityScreen,
   profile: ProfileScreen,
   settings: SettingsScreen,
@@ -33,6 +35,7 @@ const SCREENS = Object.freeze({
 const NAV = [
   { id: 'home', label: 'Home', icon: '🏠' },
   { id: 'play', label: 'Play', icon: '⚔️' },
+  { id: 'armory', label: 'Armory', icon: '🛖' },
   { id: 'workshop', label: 'Workshop', icon: '🛠️' },
   { id: 'community', label: 'Community', icon: '🌐' },
   { id: 'profile', label: 'Profile', icon: '🏅' },

@@ -146,6 +146,27 @@ for (const kind of ['memory', 'sqlite', ...(mongoUri ? ['mongo'] : [])]) {
       assert.deepEqual(stored.save, merged.save);
     });
 
+    it('stores hero levels and skill points, enforcing the training rules', async () => {
+      const { token } = await (await post('/api/auth/register', { username: 'Trainer', password: 'password123' })).json();
+      const put = (heroProgress) => fetch(`${base}/api/me/save`, { method: 'PUT', headers: authed(token), body: JSON.stringify({ save: { profile: { heroProgress } } }) })
+        .then((response) => response.json());
+
+      // Device A: a level 10 Koryne, plus an edited save claiming points a level 1 hero hasn't earned
+      const first = await put({
+        'core:koryne': { xp: 5000, points: { health: 5, attack: 4 }, pointsAt: 100 },
+        'core:genjo': { xp: 0, points: { defense: 9 }, pointsAt: 100 },
+      });
+      assert.deepEqual(first.save.profile.heroProgress['core:koryne'], { xp: 5000, points: { health: 5, attack: 4 }, pointsAt: 100 });
+      assert.deepEqual(first.save.profile.heroProgress['core:genjo'].points, {}, 'unearned points are dropped');
+
+      // Device B: less experience, but respecced more recently
+      const merged = await put({ 'core:koryne': { xp: 200, points: { defense: 1 }, pointsAt: 200 } });
+      assert.deepEqual(merged.save.profile.heroProgress['core:koryne'], { xp: 5000, points: { defense: 1 }, pointsAt: 200 });
+
+      const stored = await (await fetch(`${base}/api/me/save`, { headers: authed(token) })).json();
+      assert.deepEqual(stored.save.profile.heroProgress, merged.save.profile.heroProgress);
+    });
+
     it('credits signed-in uploads to the account and counts one like per account', async () => {
       const { token } = await (await post('/api/auth/register', { username: 'Maker', password: 'password123' })).json();
       const shareString = await shareOf([heroDef({ id: 'h-api-owned' })]);

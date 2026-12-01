@@ -24,7 +24,18 @@ Home shows today's challenge: a fixed dungeon, team and twist — the same for e
 
 ## Progress
 
-Every run earns **renown**, even a loss. Levels unlock new heroes. Achievements, hero mastery and the enemy codex are on the **Profile** page.
+Every run earns **renown**, even a loss. Levels unlock new heroes, and clearing a dungeon unlocks the next, harder one. Achievements, hero mastery and the enemy codex are on the **Profile** page.
+
+Heroes also level up on their own, up to level 10. Every hero in the party earns the run's renown as experience, and each level gives a **skill point**. Spend points in the **Armory** (or press **Train** on the Play screen or run summary when a hero has points waiting):
+
+| Stat | Per point | Most points |
+|---|---|---|
+| Health | +3 | 5 |
+| Attack | +2 | 5 |
+| Speed | +2 | 5 |
+| Defense | +1 | 2 |
+
+**Reset points** gives every point back for free. Trained stats count in normal runs; the daily challenge uses base stats so it's the same for everyone.
 
 ## Creating content (Workshop)
 

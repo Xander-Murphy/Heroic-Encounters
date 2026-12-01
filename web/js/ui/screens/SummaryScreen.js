@@ -5,6 +5,7 @@ import { Screen } from '../Screen.js';
 import { characterCard } from '../components/Card.js';
 import { CombatLog } from '../components/CombatLog.js';
 import { openShareDialog } from '../components/ShareDialogs.js';
+import { trainButton } from '../components/TrainingDialog.js';
 import { levelBar } from '../components/widgets.js';
 
 /** End of a run: result, rewards earned, statistics and the full battle log. */
@@ -56,12 +57,23 @@ export class SummaryScreen extends Screen {
         h('li', { class: 'total' }, h('span', {}, 'Total renown'), h('b', {}, `+${report.renown}`))),
       levelBar(profile),
       report.levelsGained ? h('p', { class: 'celebrate' }, `⭐ Level up! You are now level ${report.level}.`) : null,
+      this.#heroXp(report),
       report.dailyWon ? h('p', { class: 'celebrate' }, `📅 Daily challenge complete — ${report.streak}-day streak!`) : null,
       report.achievements.length ? h('div', {}, h('h3', {}, 'Achievements'), h('ul', { class: 'achievement-mini' },
         report.achievements.map((achievement) => h('li', {}, h('span', {}, achievement.icon), ' ', h('b', {}, achievement.name), h('span', { class: 'muted' }, ` — ${achievement.description}`))))) : null,
       report.heroesUnlocked.length ? h('div', {}, h('h3', {}, 'New heroes unlocked!'),
         h('div', { class: 'card-row small-cards' }, report.heroesUnlocked.map((hero) => characterCard(this.services.library.instantiate(hero.id), { classes: 'small' })))) : null,
       report.dungeonsUnlocked?.map((dungeon) => h('p', { class: 'celebrate' }, `${dungeon.icon} New dungeon unlocked: ${dungeon.name}!`)));
+  }
+
+  #heroXp(report) {
+    if (!report.heroXp?.length) return null;
+    const { profile } = this.services;
+    return h('div', {}, h('h3', {}, 'Hero experience'),
+      h('ul', { class: 'hero-xp-lines' }, report.heroXp.map((entry) => h('li', {},
+        h('span', {}, entry.levelsGained ? h('b', { class: 'celebrate' }, `⬆️ ${entry.name} reached level ${entry.level}!`) : `${entry.name} · level ${entry.level}`),
+        h('span', {}, h('b', {}, `+${entry.xp} XP`), ' ',
+          profile.unspentPoints(entry.id) > 0 ? trainButton(this.app, entry.id, () => this.refresh()) : null)))));
   }
 
   #communityActions(run) {
