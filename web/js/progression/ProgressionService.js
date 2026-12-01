@@ -1,6 +1,7 @@
 import { ContentSource } from '../content/ContentLibrary.js';
 import { RunState } from '../engine/DungeonRun.js';
 import { ACHIEVEMENTS } from './achievements.js';
+import { applyTraining } from './HeroLevels.js';
 import { UnlockPolicy } from './UnlockPolicy.js';
 
 /** Renown rewards, in one place for balancing. */
@@ -16,7 +17,7 @@ export const RENOWN = Object.freeze({
 
 /**
  * Applies everything that happens in the game to the player's Profile:
- * renown and levels, achievements, hero and dungeon unlocks, mastery, codex and the
+ * renown and levels, achievements, hero and dungeon unlocks, hero levels, mastery, codex and the
  * daily streak. Saves after each change and announces what was earned on
  * the event bus (for toasts and analytics).
  */
@@ -33,6 +34,12 @@ export class ProgressionService {
 
   isHeroAvailable(heroDefinition) {
     return this.library.meta(heroDefinition.id)?.source !== ContentSource.CORE || this.unlocks.isUnlocked(heroDefinition);
+  }
+
+  /** A hero for a normal run, with the stats the player has trained. */
+  createHero(heroId) {
+    const hero = this.library.instantiate(heroId);
+    return hero ? applyTraining(hero, this.profile.heroPoints(heroId)) : null;
   }
 
   availableHeroes() {
@@ -82,7 +89,8 @@ export class ProgressionService {
 
   /**
    * Score a finished run and return a report for the summary screen:
-   * { renown, lines: [{label, amount}], levelsGained, level, achievements, heroesUnlocked, dungeonsUnlocked, dailyWon, streak }
+   * { renown, lines: [{label, amount}], levelsGained, level, achievements, heroesUnlocked, dungeonsUnlocked,
+   *   heroXp: [{id, name, xp, levelsGained, level}], dailyWon, streak }
    */
   completeRun(run) {
     const report = this.#newReport();
@@ -112,6 +120,14 @@ export class ProgressionService {
     if (won) this.#grant(report, RENOWN.boss * multiplier, 'Boss defeated');
     if (lostNobody) this.#grant(report, RENOWN.flawless, 'Nobody left behind');
 
+    // Every hero who took part earns the run's renown as experience
+    const xp = report.renown;
+    report.heroXp = run.party.map((hero) => {
+      const levelsGained = profile.addHeroXp(hero.contentId, xp);
+      if (levelsGained > 0) this.events?.emit('hero.levelUp', { id: hero.contentId, level: profile.heroLevel(hero.contentId) });
+      return { id: hero.contentId, name: hero.name, xp, levelsGained, level: profile.heroLevel(hero.contentId) };
+    });
+
     if (run.tags.daily && won) {
       report.dailyWon = profile.recordDailyWin(run.tags.daily);
       if (report.dailyWon) this.#grant(report, RENOWN.dailyWin, 'Daily challenge');
@@ -132,6 +148,25 @@ export class ProgressionService {
     if (definition.kind === 'dungeon') this.profile.incrementStat('createdDungeons');
     this.events?.emit('content.created', { kind: definition.kind });
     return this.#settle(this.#newReport());
+  }
+
+  /** Spend one of a hero's skill points on a stat. Returns false if it can't be spent. */
+  trainStat(heroId, statId) {
+    if (!this.profile.trainStat(heroId, statId)) return false;
+    this.#heroTrained(heroId);
+    return true;
+  }
+
+  /** Give back all of a hero's spent skill points. */
+  resetHeroPoints(heroId) {
+    if (!this.profile.resetHeroPoints(heroId)) return false;
+    this.#heroTrained(heroId);
+    return true;
+  }
+
+  #heroTrained(heroId) {
+    this.#save();
+    this.events?.emit('hero.trained', { id: heroId });
   }
 
   recordShare() {

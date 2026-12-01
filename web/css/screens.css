@@ -148,3 +148,17 @@
 .bar { width: 100%; max-width: 34px; min-height: 2px; background: var(--gold); border-radius: 4px 4px 0 0; }
 .bar-value { font: 0.75rem var(--font-ui); color: var(--text-muted); }
 @media (max-width: 700px) { .metrics-layout { grid-template-columns: 1fr; } }
+
+/* Hero levels and the training dialog */
+.hero-level { min-width: 0; flex: 1; }
+.hero-level-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.hero-progress { display: flex; flex-direction: column; gap: 4px; width: 100%; max-width: 220px; margin-top: -6px; }
+.hero-progress button { align-self: center; }
+.training { min-width: min(360px, 80vw); }
+.training-hero { display: flex; gap: 12px; align-items: center; }
+.training-stats { list-style: none; padding: 0; margin: 8px 0 12px; }
+.training-stats li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--border); }
+.training-value { min-width: 4.5em; text-align: right; }
+.training-pips { color: var(--gold); letter-spacing: 2px; }
+.hero-xp-lines { list-style: none; padding: 0; margin: 0 0 12px; }
+.hero-xp-lines li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }

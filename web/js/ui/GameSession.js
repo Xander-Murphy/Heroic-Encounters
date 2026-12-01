@@ -20,12 +20,12 @@ export class GameSession {
   }
 
   startRun({ dungeonId, heroIds }) {
-    const { library } = this.services;
+    const { library, progression } = this.services;
     this.lastTeam = [...heroIds];
     this.lastDungeonId = dungeonId;
     this.run = new DungeonRun({
       dungeon: library.get(dungeonId),
-      party: heroIds.map((id) => library.instantiate(id)),
+      party: heroIds.map((id) => progression.createHero(id)),
       enemyFactory: library.enemyFactory,
       rng: new Random(),
     });
@@ -38,6 +38,7 @@ export class GameSession {
     const daily = this.dailyChallenge();
     this.run = new DungeonRun({
       dungeon: library.get(daily.dungeonId),
+      // Base stats, not trained ones, so the daily is the same for every player
       party: daily.heroIds.map((id) => library.instantiate(id)),
       enemyFactory: library.enemyFactory,
       rng: daily.createRandom(),
