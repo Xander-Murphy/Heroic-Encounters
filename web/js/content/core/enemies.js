@@ -35,7 +35,7 @@ const FENS = [
   enemy({ id: 'core:thornlasher', name: 'Thornlasher', portrait: '🌵', health: 52, attack: 11, defense: 0, speed: 6, behavior: 'aggressive', abilities: [A.lash] }),
   enemy({ id: 'core:serpent_mystic', name: 'Serpent Mystic', portrait: '🧝', enemyType: 'caster', rank: 'elite', health: 68, attack: 14, defense: 2, speed: 6, behavior: 'support', abilities: [A.lightningBolt, A.healingTouch] }),
   enemy({
-    id: 'core:vexmaw', name: 'Vexmaw the Devourer', portrait: '🦂', rank: 'boss', health: 255, attack: 16, defense: 4, speed: 5, behavior: 'cunning',
+    id: 'core:vexmaw', name: 'Vexmaw the Devourer', portrait: '🦂', rank: 'boss', health: 220, attack: 16, defense: 4, speed: 5, behavior: 'cunning',
     resistances: { nature: 30 },
     abilities: [A.toxicSpew, A.terrify],
     phases: [

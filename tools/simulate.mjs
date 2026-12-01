@@ -13,12 +13,16 @@ const teamIds = process.argv.slice(3);
 
 const pct = (character) => character.health / character.maxHealth;
 
+/** Direct heals have power; heals over time (like Rejuvenate) carry it in their status instead. */
+const isHeal = (ability) => ability.isSupportive
+  && (ability.power > 0 || ability.effects.some((effect) => effect.status?.type === 'heal_over_time'));
+
 /** Heals when someone is hurt, buffs when ready, otherwise the strongest attack on the weakest enemy. */
 function planHero(combat, hero) {
   const usable = hero.usableAbilities();
   const allies = combat.livingHeroes();
   const hurt = allies.filter((ally) => pct(ally) < 0.55).sort((a, b) => pct(a) - pct(b));
-  const heals = usable.filter((ability) => ability.isSupportive && ability.power > 0);
+  const heals = usable.filter(isHeal);
   let ability;
   if (hurt.length && heals.length) ability = heals[0];
   else {
