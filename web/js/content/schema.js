@@ -51,7 +51,7 @@ export const THEMES = Object.freeze([
   'arcane', 'gold', 'forest', 'earth', 'ivory', 'steel', 'jade', 'violet', 'ocean', 'ember', 'crimson', 'shadow', 'stone', 'rose',
 ]);
 
-export const HERO_ROLES = Object.freeze(['damage', 'tank', 'healer', 'support']);
+export const HERO_ROLES = Object.freeze(['damage', 'tank', 'healer', 'support', 'hybrid']);
 export const ENEMY_TYPES = Object.freeze(['physical', 'caster']);
 
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object ?? {}, key);

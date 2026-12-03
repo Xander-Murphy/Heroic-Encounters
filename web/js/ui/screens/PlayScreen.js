@@ -63,6 +63,7 @@ export class PlayScreen extends Screen {
       imported: (hero) => library.meta(hero.id).source === ContentSource.IMPORTED,
     };
     const shown = all.filter(sources[this.filter]);
+    const selectedDungeon = library.get(this.dungeonId);
     const count = (key) => all.filter(sources[key]).length;
 
     const cards = shown.map((definition) => {
@@ -76,11 +77,14 @@ export class PlayScreen extends Screen {
           classes: [position >= 0 && 'in-team'].filter(Boolean).join(' '),
           onClick: available ? () => this.#toggle(definition.id) : null,
           locked: !available,
-          lockText: available ? null : progression.unlocks.requirement(definition),
+          lockText: available ? null : progression.heroRequirement(definition),
           badge: position >= 0 ? { text: position + 1, title: 'Party slot' } : mastery ? { text: mastery.icon, title: `${mastery.label} mastery` } : null,
         }),
         meta.source !== ContentSource.CORE
           ? h('small', { class: 'card-caption' }, meta.source === ContentSource.IMPORTED ? `by ${definition.author || meta.origin?.author || 'a friend'}` : 'Your creation')
+          : null,
+        available && selectedDungeon && !progression.heroFitsDungeon(definition, selectedDungeon)
+          ? h('small', { class: 'card-caption warning' }, `Too strong for ${selectedDungeon.name}`)
           : null,
         available ? h('div', { class: 'hero-progress' },
           h('small', { class: 'card-caption' }, `Level ${profile.heroLevel(definition.id)}`),
@@ -122,6 +126,7 @@ export class PlayScreen extends Screen {
         h('small', { class: 'muted' }, `${plural(dungeon.waves.length, 'wave')} · Boss: ${boss?.name ?? 'missing!'}`),
         meta.source !== ContentSource.CORE ? h('small', { class: 'muted' }, meta.source === ContentSource.IMPORTED ? ` · by ${dungeon.author || meta.origin?.author || 'a friend'}` : ' · your dungeon') : null,
         unlocked ? null : h('div', { class: 'lock-requirement' }, `🔒 ${progression.unlocks.requirement(dungeon)} to unlock`),
+        unlocked && meta.source === ContentSource.CORE ? h('small', { class: 'muted' }, 'Built-in heroes, or custom heroes rated Fair or below') : null,
         record.runs ? h('div', { class: 'record' }, `Cleared ${record.wins}/${record.runs}`, record.bestRounds ? ` · best ${record.bestRounds} rounds` : '') : null,
         playable ? null : h('div', { class: 'warning' }, `Missing ${plural(library.missingDependencies(dungeon).length, 'enemy', 'enemies')} — re-import it from its creator.`)));
     }));
@@ -141,6 +146,8 @@ export class PlayScreen extends Screen {
     if (!dungeon || !this.services.library.isPlayable(dungeon) || !this.services.progression.isDungeonAvailable(dungeon)) {
       return h('button', { class: 'primary big next-step', onclick: () => this.#showDungeons() }, 'Choose a dungeon ↓');
     }
+    const problem = this.services.progression.partyProblem(dungeon, this.team);
+    if (problem) return h('button', { class: 'primary big', disabled: true, title: problem }, problem);
     return h('button', {
       class: 'primary big',
       onclick: () => {

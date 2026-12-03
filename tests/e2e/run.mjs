@@ -32,12 +32,16 @@ await new Promise((resolve) => { server.listen(0, resolve); });
 const base = `http://localhost:${server.address().port}/`;
 
 const fastSettings = "localStorage.setItem('heroic-encounters:v1:settings', JSON.stringify({ motion: 'reduced', animationSpeed: 2.5, shareAnalytics: true, serverUrl: '' }))";
+// Custom heroes need player level 3 to be used or uploaded (ProgressionService.CUSTOM_HERO_LEVEL),
+// and a run can end in defeat, so every player starts with the 400 renown that level takes.
+const levelThreeProfile = "if (!localStorage.getItem('heroic-encounters:v1:profile')) localStorage.setItem('heroic-encounters:v1:profile', JSON.stringify({ renown: 400 }))";
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 const errors = [];
 
 async function newPlayer(name) {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, bypassCSP: true, permissions: ['clipboard-read', 'clipboard-write'] });
   await context.addInitScript(fastSettings);
+  await context.addInitScript(levelThreeProfile);
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(`${name}: ${message.text()}`); });

@@ -21,6 +21,8 @@ export class GameSession {
 
   startRun({ dungeonId, heroIds }) {
     const { library, progression } = this.services;
+    const problem = progression.partyProblem(library.get(dungeonId), heroIds);
+    if (problem) throw new Error(problem);
     this.lastTeam = [...heroIds];
     this.lastDungeonId = dungeonId;
     this.run = new DungeonRun({

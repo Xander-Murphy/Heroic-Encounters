@@ -55,3 +55,14 @@ details > summary { cursor: pointer; }
   .editor-layout { grid-template-columns: 1fr; }
   .editor-preview { position: static; max-height: none; order: -1; }
 }
+
+/* ✅ / ⚠️ beside the Preview heading: lists problems on hover/focus instead of adding text to the panel */
+.preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.issue-indicator { position: relative; padding: 2px 8px; font-size: 1.1rem; line-height: 1.4; background: transparent; border: 2px solid transparent; border-radius: 999px; }
+.issue-indicator.issue-ok { border-color: #5aa55a; }
+.issue-indicator.issue-warning { border-color: var(--gold); box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 45%, transparent); }
+.issue-indicator.issue-error { border-color: var(--red); box-shadow: 0 0 10px color-mix(in srgb, var(--red) 55%, transparent); }
+.issue-indicator.attention { animation: issue-pulse 0.5s ease-in-out 3; }
+@keyframes issue-pulse { 50% { transform: scale(1.25); box-shadow: 0 0 18px 4px color-mix(in srgb, var(--red) 70%, transparent); } }
+.issue-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--red); color: #fff; font: bold 11px/18px var(--font-body); text-align: center; }
+#tooltip .issue-warnings { margin: 4px 0; padding-left: 18px; color: #e8a33a; font-size: 0.88rem; }

@@ -1,5 +1,6 @@
 import { CannotUpdateError, ImportStatus, PublishState } from '../../sharing/ShareService.js';
 import { copyToClipboard, h, plural, replaceChildren } from '../dom.js';
+import { describeError } from '../workshop/errorText.js';
 import { characterCard } from './Card.js';
 import { Modal } from './Modal.js';
 
@@ -45,7 +46,7 @@ export async function openImportDialog(app, input) {
         h('div', { class: 'import-item-head' },
           h('span', {}, `${KIND_ICON[item.definition?.kind] ?? '❔'} ${item.name}`),
           h('span', { class: ['pill', `pill-${status.tone}`] }, status.label)),
-        item.valid ? definitionPreview(item.definition, library) : h('ul', { class: 'errors' }, item.errors.slice(0, 4).map((error) => h('li', {}, error))));
+        item.valid ? definitionPreview(item.definition, library) : h('ul', { class: 'errors' }, item.errors.slice(0, 4).map((error) => h('li', {}, describeError(error)))));
     })),
     importable.length ? null : h('p', { class: 'muted' }, 'There is nothing new to import.'));
 
@@ -141,10 +142,12 @@ export async function openShareDialog(app, id) {
       return;
     }
 
+    const blocked = sharing.publishBlockedReason(definition);
+    if (blocked && state !== PublishState.CURRENT) communityIntro.textContent = `🔒 ${blocked} Your share string and link above work now.`;
     replaceChildren(communityActions,
-      state === PublishState.NOT_PUBLISHED ? actionButton('Publish to community', 'Publishing…', () => publish(), 'primary') : null,
-      state === PublishState.CHANGED ? actionButton('Update published version', 'Updating…', () => publish(), 'primary') : null,
-      offerNewEntry ? actionButton('Publish as a new entry', 'Publishing…', () => publish({ asNew: true })) : null,
+      blocked ? null : state === PublishState.NOT_PUBLISHED ? actionButton('Publish to community', 'Publishing…', () => publish(), 'primary') : null,
+      !blocked && state === PublishState.CHANGED ? actionButton('Update published version', 'Updating…', () => publish(), 'primary') : null,
+      offerNewEntry && !blocked ? actionButton('Publish as a new entry', 'Publishing…', () => publish({ asNew: true })) : null,
       code ? actionButton('Remove from community', 'Removing…', async () => {
         const sure = await Modal.confirm(`Remove ${definition.name} from the community?`, 'It stays in your Workshop, and players who already imported it keep their copy. Its code stops working.', { confirmLabel: 'Remove', danger: true });
         if (!sure) return;

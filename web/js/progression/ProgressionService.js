@@ -1,4 +1,5 @@
 import { ContentSource } from '../content/ContentLibrary.js';
+import { ratePower, TIER_RATIOS } from '../content/powerBudget.js';
 import { RunState } from '../engine/DungeonRun.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { applyTraining } from './HeroLevels.js';
@@ -14,6 +15,9 @@ export const RENOWN = Object.freeze({
   firstVisitOfDay: 20,
   difficultyBonus: 0.25, // +25% per difficulty step above 1
 });
+
+/** Player level needed to use created or imported heroes, and to upload heroes to the community. */
+export const CUSTOM_HERO_LEVEL = 3;
 
 /**
  * Applies everything that happens in the game to the player's Profile:
@@ -32,8 +36,49 @@ export class ProgressionService {
 
   // --- Queries ---------------------------------------------------------------
 
+  #isCore(definition) {
+    return this.library.meta(definition.id)?.source === ContentSource.CORE;
+  }
+
+  /** Built-in heroes follow their unlock rule; created and imported ones need CUSTOM_HERO_LEVEL. */
   isHeroAvailable(heroDefinition) {
-    return this.library.meta(heroDefinition.id)?.source !== ContentSource.CORE || this.unlocks.isUnlocked(heroDefinition);
+    return this.#isCore(heroDefinition)
+      ? this.unlocks.isUnlocked(heroDefinition)
+      : this.profile.level >= CUSTOM_HERO_LEVEL;
+  }
+
+  /** What the player still has to do to use a hero. */
+  heroRequirement(heroDefinition) {
+    return this.#isCore(heroDefinition) ? this.unlocks.requirement(heroDefinition) : `Reach level ${CUSTOM_HERO_LEVEL} to use custom heroes`;
+  }
+
+  /** Why this content can't be uploaded to the community yet, or null if it can. */
+  publishBlockedReason(definition) {
+    if (definition?.kind !== 'hero' || this.profile.level >= CUSTOM_HERO_LEVEL) return null;
+    return `Reach level ${CUSTOM_HERO_LEVEL} to upload heroes to the community (you're level ${this.profile.level}).`;
+  }
+
+  /**
+   * Built-in dungeons are balanced around the built-in heroes, so they take
+   * those, or custom heroes no stronger than them (rated Fair or below).
+   * Custom dungeons take anyone.
+   */
+  heroFitsDungeon(heroDefinition, dungeonDefinition) {
+    if (!this.#isCore(dungeonDefinition) || this.#isCore(heroDefinition)) return true;
+    return ratePower(heroDefinition).ratio <= TIER_RATIOS.strongAbove;
+  }
+
+  /** Why this party can't enter this dungeon, or null if it can. */
+  partyProblem(dungeonDefinition, heroIds) {
+    for (const id of heroIds) {
+      const hero = this.library.get(id);
+      if (!hero) return 'A hero in this party is missing.';
+      if (!this.isHeroAvailable(hero)) return `${hero.name}: ${this.heroRequirement(hero)}.`;
+      if (!this.heroFitsDungeon(hero, dungeonDefinition)) {
+        return `${hero.name} is too strong for ${dungeonDefinition.name}. Built-in dungeons take built-in heroes, or custom heroes rated Fair or below.`;
+      }
+    }
+    return null;
   }
 
   /** A hero for a normal run, with the stats the player has trained. */

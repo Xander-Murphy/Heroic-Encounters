@@ -1,4 +1,4 @@
-import { ratePower } from '../../content/powerBudget.js';
+import { ratePower, TIER_RATIOS } from '../../content/powerBudget.js';
 import { LIMITS } from '../../content/schema.js';
 import { ALL_SCHOOLS, SCHOOL_LABELS } from '../../engine/types.js';
 import { h } from '../dom.js';
@@ -118,5 +118,10 @@ export class CharacterEditorScreen extends EditorScreen {
         h('div', { class: 'progress', title: `${rating.score} vs. built-in average ${rating.baseline}` },
           h('div', { style: { width: `${Math.min(100, percentOfBaseline / 2)}%`, background: rating.tier.color } })),
         h('small', { class: 'muted' }, `${percentOfBaseline}% of a typical built-in ${value.kind === 'hero' ? 'hero' : value.rank}. Friends see this label when you share.`)));
+  }
+
+  previewWarnings(value) {
+    if (value.kind !== 'hero' || ratePower(value).ratio <= TIER_RATIOS.strongAbove) return [];
+    return ['Rated above Fair, so it can only enter dungeons made by players. Built-in dungeons take heroes rated Fair or below.'];
   }
 }

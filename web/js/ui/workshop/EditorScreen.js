@@ -3,6 +3,8 @@ import { validateDefinition } from '../../content/schema.js';
 import { h, replaceChildren } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
 import { openShareDialog } from '../components/ShareDialogs.js';
+import { attachTooltip } from '../components/Tooltip.js';
+import { describeError } from './errorText.js';
 
 /**
  * Shared skeleton for the hero, enemy and dungeon editors (Template Method).
@@ -13,6 +15,8 @@ import { openShareDialog } from '../components/ShareDialogs.js';
  *   blankDraft()           — starting point for "new"
  *   renderForm()           — the form controls (bound to this.draft)
  *   renderPreview(value)   — preview of the normalized definition
+ *   prepareDraft()         — optional: fill in derived fields before validating
+ *   previewWarnings(value) — optional: things worth knowing that don't block saving
  */
 export class EditorScreen extends Screen {
   static nav = 'workshop';
@@ -37,7 +41,7 @@ export class EditorScreen extends Screen {
       this.draft = { ...this.blankDraft(), id: newContentId(kind), kind };
     }
     this.draft.author = profile.data.playerName || this.draft.author || '';
-    this.showErrors = false;
+    this.pulseIssues = false;
     this.previewRoot = h('div', { class: 'editor-preview-body' });
   }
 
@@ -51,6 +55,14 @@ export class EditorScreen extends Screen {
 
   renderPreview(_value) {
     return null;
+  }
+
+  /** Hook for fields worked out from the rest of the draft (e.g. a hero's role). */
+  prepareDraft() {}
+
+  /** Hook for notes that don't stop a save (e.g. "too strong for built-in dungeons"). */
+  previewWarnings(_value) {
+    return [];
   }
 
   /** Call after any change to the draft. */
@@ -79,6 +91,7 @@ export class EditorScreen extends Screen {
   }
 
   #renderPreview() {
+    this.prepareDraft();
     const { valid, errors, value } = validateDefinition(this.draft);
     const { library, api, account } = this.services;
     const canUpdateCommunity = this.mode === 'edit' && library.meta(this.draft.id)?.publishedCode && api.available && account.user;
@@ -86,27 +99,59 @@ export class EditorScreen extends Screen {
     try {
       preview = value ? this.renderPreview(value) : null;
     } catch {
-      preview = h('p', { class: 'muted' }, 'Preview unavailable until the errors below are fixed.');
+      preview = h('p', { class: 'muted' }, 'Preview unavailable until the problems under ⚠️ are fixed.');
+    }
+    let warnings = [];
+    try {
+      warnings = value ? this.previewWarnings(value) : [];
+    } catch {
+      // The errors already explain what's wrong
     }
     replaceChildren(this.previewRoot,
-      h('h2', {}, 'Preview'),
+      h('div', { class: 'preview-heading' }, h('h2', {}, 'Preview'), this.#issueIndicator(valid ? [] : errors, warnings)),
       preview,
-      !valid && this.showErrors ? h('div', { class: 'errors-box', role: 'alert' }, h('b', {}, 'Fix these before saving:'), h('ul', {}, errors.slice(0, 8).map((error) => h('li', {}, error)))) : null,
-      !valid && !this.showErrors ? h('p', { class: 'muted' }, `${errors.length} thing${errors.length === 1 ? '' : 's'} left to fill in.`) : null,
       h('div', { class: 'editor-actions' },
         h('button', { class: 'primary', type: 'button', onclick: () => this.#save() }, '💾 Save'),
         canUpdateCommunity ? h('button', { type: 'button', onclick: () => this.#save({ update: true }) }, '🌐 Save & update community') : null,
         h('button', { type: 'button', onclick: () => this.#save({ share: true }) }, '🎁 Save & share')));
   }
 
+  /**
+   * A small ⚠️ beside the Preview heading instead of text in the panel, which
+   * pushed the card and buttons down. It is a ✅ when all is well, amber for
+   * warnings and red (with a count) for problems that block saving; hovering
+   * or focusing it lists them. After a failed save it pulses once.
+   */
+  #issueIndicator(errors, warnings) {
+    const pulse = this.pulseIssues;
+    this.pulseIssues = false; // only on the render right after a failed save, not every keystroke after it
+    const state = errors.length ? 'error' : warnings.length ? 'warning' : 'ok';
+    const label = {
+      error: `${errors.length} problem${errors.length === 1 ? '' : 's'} to fix before saving`,
+      warning: `${warnings.length} thing${warnings.length === 1 ? '' : 's'} to know`,
+      ok: 'Everything looks good',
+    }[state];
+    const button = h('button', {
+      type: 'button',
+      class: ['issue-indicator', `issue-${state}`, state === 'error' && pulse && 'attention'],
+      'aria-label': label,
+    }, state === 'ok' ? '✅' : '⚠️', errors.length ? h('span', { class: 'issue-count' }, String(errors.length)) : null);
+    return attachTooltip(button, () => h('div', {},
+      h('div', { class: 'tip-title' }, label),
+      errors.length ? h('ul', { class: 'errors' }, errors.slice(0, 8).map((error) => h('li', {}, describeError(error)))) : null,
+      errors.length > 8 ? h('div', { class: 'tip-meta' }, `…and ${errors.length - 8} more`) : null,
+      warnings.length ? h('ul', { class: 'issue-warnings' }, warnings.map((warning) => h('li', {}, warning))) : null));
+  }
+
   async #save({ share = false, update = false } = {}) {
     const { library, progression, sharing } = this.services;
     const isNew = !library.has(this.draft.id);
+    this.prepareDraft();
     const result = library.save(this.draft, { source: ContentSource.CREATED });
     if (!result.ok) {
-      this.showErrors = true;
+      this.pulseIssues = true;
       this.#renderPreview();
-      this.app.toaster.error('Some fields need attention — see the list under the preview.');
+      this.app.toaster.error('Some fields need attention — see the ⚠️ next to Preview.');
       return;
     }
     progression.recordCreation(result.definition, { isNew });
