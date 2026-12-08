@@ -134,7 +134,7 @@ export class SettingsScreen extends Screen {
     const row = (label, value) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, value));
     const peak = Math.max(1, ...metrics.dailyActiveLast7.map((day) => day.players));
     return h('section', { class: 'panel wide' },
-      h('h2', {}, '📈 Game metrics (this server)'),
+      h('h2', {}, '📈 Game metrics'),
       h('p', { class: 'muted' }, 'The key metrics from the business plan, from anonymous statistics.'),
       h('div', { class: 'metrics-layout' },
         h('table', { class: 'stats-table' }, h('tbody', {},
