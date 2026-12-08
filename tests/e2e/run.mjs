@@ -31,7 +31,7 @@ const server = http.createServer(createApp({ store, staticDir: path.join(root, '
 await new Promise((resolve) => { server.listen(0, resolve); });
 const base = `http://localhost:${server.address().port}/`;
 
-const fastSettings = "localStorage.setItem('heroic-encounters:v1:settings', JSON.stringify({ motion: 'reduced', animationSpeed: 2.5, shareAnalytics: true, serverUrl: '' }))";
+const fastSettings = "localStorage.setItem('heroic-encounters:v1:settings', JSON.stringify({ motion: 'reduced', animationSpeed: 2.5, shareAnalytics: true }))";
 // Custom heroes need player level 3 to be used or uploaded (ProgressionService.CUSTOM_HERO_LEVEL),
 // and a run can end in defeat, so every player starts with the 400 renown that level takes.
 const levelThreeProfile = "if (!localStorage.getItem('heroic-encounters:v1:profile')) localStorage.setItem('heroic-encounters:v1:profile', JSON.stringify({ renown: 400 }))";
@@ -81,12 +81,6 @@ async function playRun(page) {
 try {
   const alice = await newPlayer('Alice');
 
-  await step('Alice sets her creator name', async () => {
-    await alice.fill('.name-prompt input', 'Alice');
-    await alice.click('.name-prompt button');
-    await alice.waitForSelector('.level-bar b:text("Alice")');
-  });
-
   await step('Alice plays a full dungeon run', async () => {
     await alice.click('.nav-btn:has-text("Play")');
     const cards = alice.locator('.roster-cell .tcg-card.clickable');
@@ -115,6 +109,7 @@ try {
     await alice.fill('input[name=password]', 'alice-password');
     await alice.click('button[value=register]');
     await alice.waitForSelector('text=Signed in as');
+    await alice.waitForSelector('.level-bar b:text("Alice")');
     await alice.click('.nav-btn:has-text("Workshop")');
   });
 
