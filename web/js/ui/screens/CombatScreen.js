@@ -1,4 +1,5 @@
 import { RunState } from '../../engine/DungeonRun.js';
+import { scaleByAttack } from '../../engine/effects/AbilityEffect.js';
 import { resolverFor } from '../../engine/targeting.js';
 import { isFriendlyTarget, SCHOOL_LABELS } from '../../engine/types.js';
 import { h } from '../dom.js';
@@ -122,7 +123,7 @@ export class CombatScreen extends Screen {
         h('div', { class: 'tip-title' }, ability.name),
         h('div', { class: 'tip-sub' }, abilityDetails(ability)),
         h('div', {}, ability.description || ability.summary()),
-        ability.power ? h('div', { class: 'tip-meta' }, `Power ${ability.power} × (1 + attack/100) · ${SCHOOL_LABELS[ability.school]}`) : null));
+        ability.power ? h('div', { class: 'tip-meta' }, `${scaleByAttack(hero, ability.power)} ${ability.isSupportive ? 'healing' : 'damage'} · ${SCHOOL_LABELS[ability.school]}`) : null));
       return button;
     });
 
