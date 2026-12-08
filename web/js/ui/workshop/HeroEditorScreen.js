@@ -4,7 +4,7 @@ import { h } from '../dom.js';
 import { ROLE_ICONS } from '../themes.js';
 import { textField } from './fields.js';
 import { CharacterEditorScreen } from './CharacterEditorScreen.js';
-import { helpIcon, openHeroGuide } from './heroGuide.js';
+import { HERO_GUIDE } from './editorGuides.js';
 import { ABILITY_PRESETS } from './presets.js';
 
 const preset = (id) => ABILITY_PRESETS.find((entry) => entry.id === id).build();
@@ -14,6 +14,7 @@ export class HeroEditorScreen extends CharacterEditorScreen {
   static kind = 'hero';
   static label = 'hero';
   static title = 'Hero editor';
+  static guide = HERO_GUIDE;
 
   blankDraft() {
     return {
@@ -21,18 +22,6 @@ export class HeroEditorScreen extends CharacterEditorScreen {
       health: 90, attack: 20, defense: 1, speed: 6, resistances: {}, basicAttackSchool: 'physical',
       abilities: [preset('strike'), preset('aoe')],
     };
-  }
-
-  sectionHelp(topic) {
-    return helpIcon(topic);
-  }
-
-  previewHelp() {
-    return helpIcon('preview');
-  }
-
-  headerActions() {
-    return [h('button', { onclick: () => openHeroGuide() }, '📖 How it works')];
   }
 
   /** The role comes from the abilities, so it is recalculated on every change. */

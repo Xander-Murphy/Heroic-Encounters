@@ -21,8 +21,9 @@
 .stat small { color: var(--text-muted); }
 .daily-panel { border-color: var(--gold); }
 .daily-panel.done { border-color: var(--green); }
-.daily-head { display: flex; justify-content: space-between; align-items: baseline; }
-.daily-head h2 { margin-top: 0; }
+/* Title (with its ?) on one line, the date underneath */
+.daily-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.daily-head h2 { margin: 0; white-space: nowrap; }
 .modifier { background: #0003; border-left: 4px solid var(--gold); padding: 6px 10px; border-radius: 4px; margin: 8px 0; }
 .daily-team { display: flex; gap: 12px; margin: 8px 0; flex-wrap: wrap; }
 .mini-hero { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; }

@@ -9,6 +9,7 @@ import { CombatLog } from '../components/CombatLog.js';
 import { Modal } from '../components/Modal.js';
 import { attachTooltip } from '../components/Tooltip.js';
 import { SCHOOL_ICONS } from '../themes.js';
+import { COMBAT_GUIDE } from './screenGuides.js';
 
 /**
  * The fight. Turns clicks and key presses into Combat calls (the role the
@@ -19,6 +20,7 @@ export class CombatScreen extends Screen {
   static nav = 'play';
   static title = 'Combat';
   static historyEnabled = false;
+  static guide = COMBAT_GUIDE;
 
   enter() {
     this.run = this.app.session.run;
@@ -54,7 +56,7 @@ export class CombatScreen extends Screen {
           h('div', {},
             h('h1', {}, `${run.dungeon.icon} ${run.dungeon.name}`),
             h('div', { class: 'muted' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : '', ' ', modifiers)),
-          h('button', { class: 'ghost', onclick: () => this.#retreat(), disabled: this.animating }, '🏳️ Retreat')),
+          h('div', { class: 'header-actions' }, this.guideActions(), h('button', { class: 'ghost', onclick: () => this.#retreat(), disabled: this.animating }, '🏳️ Retreat'))),
         h('h2', { class: 'row-label' }, 'Enemies'),
         h('div', { class: 'card-row enemy-row' }, combat.enemies.map((enemy) => this.#enemyCard(enemy))),
         h('h2', { class: 'row-label' }, 'Your party'),
@@ -67,7 +69,7 @@ export class CombatScreen extends Screen {
           onclick: () => this.#executeRound(),
         }, this.animating ? 'Resolving…' : 'Execute Round ⏎')),
         this.interlude ? this.#interludeOverlay() : null),
-      h('aside', { class: 'combat-side' }, h('h2', {}, 'Battle log'), this.log.render()));
+      h('aside', { class: 'combat-side' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()));
   }
 
   // --- Cards -------------------------------------------------------------------
@@ -142,6 +144,7 @@ export class CombatScreen extends Screen {
       .sort((a, b) => (b.priority - a.priority) || ((a.actor.isHero ? 0 : 1) - (b.actor.isHero ? 0 : 1)));
     if (!queued.length || this.combat.isOver()) return null;
     return h('div', { class: 'turn-order', 'aria-label': 'Planned turn order' },
+      this.help('turnOrder'),
       h('span', { class: 'muted' }, 'Turn order: '),
       queued.map((action) => h('span', { class: ['turn-chip', action.actor.isHero ? 'hero' : 'enemy'], title: `${action.describe()} (speed ${action.priority})` }, `${action.actor.portrait} ${action.priority}`)));
   }
@@ -187,7 +190,7 @@ export class CombatScreen extends Screen {
   }
 
   #onKey(event) {
-    if (event.target.closest('input, textarea, select, dialog') || this.animating || this.interlude) return;
+    if (event.target.closest('input, textarea, select, dialog, .help-icon') || this.animating || this.interlude) return;
     if (event.key === 'Enter' && this.combat.isReadyToResolve() && !event.target.closest('button, .tcg-card')) {
       event.preventDefault();
       this.#executeRound();

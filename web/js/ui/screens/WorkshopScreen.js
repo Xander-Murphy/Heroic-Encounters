@@ -5,7 +5,9 @@ import { h, plural } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
 import { Modal } from '../components/Modal.js';
 import { definitionPreview, openShareDialog } from '../components/ShareDialogs.js';
+import { tabsWithHelp } from '../components/Guide.js';
 import { emptyState, tabs } from '../components/widgets.js';
+import { WORKSHOP_GUIDE } from './screenGuides.js';
 
 const KINDS = [
   { id: 'hero', label: 'Heroes', single: 'hero', icon: '🦸', editor: 'edit-hero' },
@@ -17,6 +19,7 @@ const KINDS = [
 export class WorkshopScreen extends Screen {
   static nav = 'workshop';
   static title = 'Workshop';
+  static guide = WORKSHOP_GUIDE;
 
   enter() {
     this.kind = this.params.kind ?? 'hero';
@@ -29,11 +32,12 @@ export class WorkshopScreen extends Screen {
     const items = library.list(this.kind).filter((definition) => !library.isCore(definition.id));
 
     return [
-      screenHeader('Workshop', 'Design your own heroes, enemies and dungeons. Everything is saved in this browser and works offline.',
+      screenHeader(['Workshop', this.help('create')], 'Design your own heroes, enemies and dungeons. Everything is saved in this browser and works offline.', this.guideActions()),
+      h('div', { class: 'row-left' },
         KINDS.map((entry) => h('button', { class: entry.id === this.kind ? 'primary' : '', onclick: () => this.app.navigate(entry.editor) }, `${entry.icon} New ${entry.single}`))),
-      tabs(KINDS.map((entry) => ({
+      tabsWithHelp(tabs(KINDS.map((entry) => ({
         id: entry.id, label: entry.label, count: library.list(entry.id).filter((definition) => !library.isCore(definition.id)).length,
-      })), this.kind, (id) => { this.kind = id; this.refresh(); }),
+      })), this.kind, (id) => { this.kind = id; this.refresh(); }), this.help('items')),
       items.length
         ? h('div', { class: 'workshop-list' }, items.map((definition) => this.#item(definition, kind)))
         : emptyState(kind.icon, `No custom ${kind.label.toLowerCase()} yet`,

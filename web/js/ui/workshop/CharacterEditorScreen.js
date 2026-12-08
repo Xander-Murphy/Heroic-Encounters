@@ -29,11 +29,6 @@ export class CharacterEditorScreen extends EditorScreen {
     return [];
   }
 
-  /** A ? explaining a section (see heroGuide.js), or null for editors without one. */
-  sectionHelp(_topic) {
-    return null;
-  }
-
   renderForm() {
     const { draft, update } = this;
     draft.resistances ??= {};
@@ -44,22 +39,22 @@ export class CharacterEditorScreen extends EditorScreen {
         portraitPicker({ draft, key: 'portrait', onChange: update }),
         themePicker({ draft, key: 'theme', onChange: update }),
         textField({ label: 'Lore (optional)', draft, key: 'lore', max: LIMITS.lore, multiline: true, onChange: update }),
-      ], { help: this.sectionHelp('identity') }),
+      ], { help: this.help('identity') }),
       section('Stats', [
         numberField({ label: 'Health', draft, key: 'health', range: this.healthRange(), onChange: update }),
         numberField({ label: 'Attack', draft, key: 'attack', range: LIMITS.attack, onChange: update, help: 'Each point adds 1% to damage and healing.' }),
         numberField({ label: 'Defense', draft, key: 'defense', range: LIMITS.defense, onChange: update, help: 'Flat reduction to every hit taken.' }),
         numberField({ label: 'Speed', draft, key: 'speed', range: LIMITS.speed, onChange: update, help: 'Higher speed acts earlier in the round.' }),
         selectField({ label: 'Basic attack school', draft, key: 'basicAttackSchool', onChange: update, options: ALL_SCHOOLS.map((school) => ({ value: school, label: SCHOOL_LABELS[school] })) }),
-      ], { help: this.sectionHelp('stats') }),
+      ], { help: this.help('stats') }),
       section('Resistances', ALL_SCHOOLS.map((school) => numberField({
         label: SCHOOL_LABELS[school], draft: draft.resistances, key: school, range: LIMITS.resistance, suffix: '%', onChange: update,
-      })), { open: false, description: 'Positive values reduce damage from that school; negative values are weaknesses.', help: this.sectionHelp('resistances') }),
+      })), { open: false, description: 'Positive values reduce damage from that school; negative values are weaknesses.', help: this.help('resistances') }),
       ...this.renderExtraSections(),
-      section(`Abilities (${draft.abilities.length}/${LIMITS.abilities[1]})`, [this.#abilityList()], { description: 'Everyone also has a Basic Attack that is always available.', help: this.sectionHelp('abilities') }),
+      section(`Abilities (${draft.abilities.length}/${LIMITS.abilities[1]})`, [this.#abilityList()], { description: 'Everyone also has a Basic Attack that is always available.', help: this.help('abilities') }),
       section('Death rattle (optional)', [this.#deathRattle()], {
         open: Boolean(draft.deathRattle),
-        help: this.sectionHelp('deathRattle'),
+        help: this.help('deathRattle'),
         description: 'Cast automatically, once, when this card dies. It can help (buff allies, hurt enemies) or be a drawback that balances a strong card. It does not fire if that death ends the fight.',
       }),
     ];

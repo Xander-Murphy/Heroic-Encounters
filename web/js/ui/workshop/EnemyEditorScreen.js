@@ -5,12 +5,14 @@ import { h } from '../dom.js';
 import { StatusEffectEditor } from './AbilityEditor.js';
 import { CharacterEditorScreen } from './CharacterEditorScreen.js';
 import { numberField, section, selectField, textField } from './fields.js';
+import { ENEMY_GUIDE } from './editorGuides.js';
 import { ABILITY_PRESETS, defaultPhaseStatus } from './presets.js';
 
 export class EnemyEditorScreen extends CharacterEditorScreen {
   static kind = 'enemy';
   static label = 'enemy';
   static title = 'Enemy editor';
+  static guide = ENEMY_GUIDE;
 
   blankDraft() {
     return {
@@ -71,6 +73,6 @@ export class EnemyEditorScreen extends CharacterEditorScreen {
             },
           }, '+ Add phase')
           : null),
-    ], { description: 'When the boss first drops below a health threshold, it gains an effect (use a long duration to make it last the rest of the fight).' })];
+    ], { description: 'When the boss first drops below a health threshold, it gains an effect (use a long duration to make it last the rest of the fight).', help: this.help('phases') })];
   }
 }

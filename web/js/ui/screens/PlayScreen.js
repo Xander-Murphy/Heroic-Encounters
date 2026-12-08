@@ -3,8 +3,10 @@ import { h, plural, scrollToElement } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
 import { characterCard } from '../components/Card.js';
 import { trainButton } from '../components/TrainingDialog.js';
+import { tabsWithHelp } from '../components/Guide.js';
 import { emptyState, tabs } from '../components/widgets.js';
 import { ROLE_ICONS } from '../themes.js';
+import { PLAY_GUIDE } from './screenGuides.js';
 
 const TEAM_SIZE = 3;
 
@@ -12,6 +14,7 @@ const TEAM_SIZE = 3;
 export class PlayScreen extends Screen {
   static nav = 'play';
   static title = 'Play';
+  static guide = PLAY_GUIDE;
 
   enter() {
     const available = new Set(this.services.progression.availableHeroes().map((hero) => hero.id));
@@ -24,10 +27,10 @@ export class PlayScreen extends Screen {
 
   render() {
     return [
-      screenHeader('Choose your party', 'Pick three heroes — mix damage, defense and healing — then choose a dungeon.'),
+      screenHeader(['Choose your party', this.help('party')], 'Pick three heroes — mix damage, defense and healing — then choose a dungeon.', this.guideActions()),
       this.#teamStrip(),
       this.#roster(),
-      h('h2', { id: 'choose-dungeon', class: 'dungeon-heading' }, 'Choose a dungeon'),
+      h('h2', { id: 'choose-dungeon', class: 'dungeon-heading' }, 'Choose a dungeon', this.help('dungeons')),
       this.#dungeons(),
       h('div', { class: 'sticky-start' }, this.#startButton()),
     ];
@@ -92,12 +95,12 @@ export class PlayScreen extends Screen {
     });
 
     return h('div', {},
-      tabs([
+      tabsWithHelp(tabs([
         { id: 'all', label: 'All', count: count('all') },
         { id: 'core', label: 'Built-in', count: count('core') },
         { id: 'created', label: 'Mine', count: count('created') },
         { id: 'imported', label: 'Imported', count: count('imported') },
-      ], this.filter, (id) => { this.filter = id; this.refresh(); }),
+      ], this.filter, (id) => { this.filter = id; this.refresh(); }), this.help('heroes')),
       cards.length
         ? h('div', { class: 'card-grid' }, cards)
         : emptyState('🦸', 'No heroes here yet', this.filter === 'imported' ? 'Import heroes from friends on the Community page.' : 'Design your own in the Workshop.',
