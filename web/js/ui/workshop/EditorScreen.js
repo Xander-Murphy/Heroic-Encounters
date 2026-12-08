@@ -65,6 +65,15 @@ export class EditorScreen extends Screen {
     return [];
   }
 
+  /** Optional extras for the editor: a ? beside the Preview heading, and buttons for the page header. */
+  previewHelp() {
+    return null;
+  }
+
+  headerActions() {
+    return [];
+  }
+
   /** Call after any change to the draft. */
   update = () => {
     this.#renderPreview();
@@ -76,7 +85,7 @@ export class EditorScreen extends Screen {
     this.#renderPreview();
     return [
       screenHeader(titles[this.mode], this.mode === 'remix' ? 'You\'re working on a copy — the original stays as it is.' : null,
-        h('button', { onclick: () => this.app.navigate('workshop', { kind: this.constructor.kind }) }, '← Back to Workshop')),
+        [...this.headerActions(), h('button', { onclick: () => this.app.navigate('workshop', { kind: this.constructor.kind }) }, '← Back to Workshop')]),
       h('div', { class: 'editor-layout' },
         h('form', { class: 'editor-form', onsubmit: (event) => event.preventDefault(), novalidate: true }, this.renderForm()),
         h('aside', { class: 'editor-preview' }, this.previewRoot)),
@@ -108,7 +117,7 @@ export class EditorScreen extends Screen {
       // The errors already explain what's wrong
     }
     replaceChildren(this.previewRoot,
-      h('div', { class: 'preview-heading' }, h('h2', {}, 'Preview'), this.#issueIndicator(valid ? [] : errors, warnings)),
+      h('div', { class: 'preview-heading' }, h('h2', {}, 'Preview', this.previewHelp()), this.#issueIndicator(valid ? [] : errors, warnings)),
       preview,
       h('div', { class: 'editor-actions' },
         h('button', { class: 'primary', type: 'button', onclick: () => this.#save() }, '💾 Save'),

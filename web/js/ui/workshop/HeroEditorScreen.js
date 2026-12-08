@@ -4,6 +4,7 @@ import { h } from '../dom.js';
 import { ROLE_ICONS } from '../themes.js';
 import { textField } from './fields.js';
 import { CharacterEditorScreen } from './CharacterEditorScreen.js';
+import { helpIcon, openHeroGuide } from './heroGuide.js';
 import { ABILITY_PRESETS } from './presets.js';
 
 const preset = (id) => ABILITY_PRESETS.find((entry) => entry.id === id).build();
@@ -22,6 +23,18 @@ export class HeroEditorScreen extends CharacterEditorScreen {
     };
   }
 
+  sectionHelp(topic) {
+    return helpIcon(topic);
+  }
+
+  previewHelp() {
+    return helpIcon('preview');
+  }
+
+  headerActions() {
+    return [h('button', { onclick: () => openHeroGuide() }, '📖 How it works')];
+  }
+
   /** The role comes from the abilities, so it is recalculated on every change. */
   prepareDraft() {
     this.draft.role = deriveHeroRole(this.draft);
@@ -38,7 +51,7 @@ export class HeroEditorScreen extends CharacterEditorScreen {
       h('div', { class: 'field' },
         h('label', {}, 'Role'),
         this.roleDisplay,
-        h('small', { class: 'help' }, 'Set by the abilities: mostly healing makes a healer, mostly defense (taunts, shields, immunity) a tank, mostly attacks a damage dealer, mostly other effects a support. An even mix makes a hybrid.')),
+        h('small', { class: 'help' }, 'Set by what most abilities do: healing makes a healer, defense a tank, attacks a damage dealer. An even mix makes a hybrid.')),
     ];
   }
 }
