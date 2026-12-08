@@ -43,7 +43,10 @@ export function createServices({ adapter = createDefaultAdapter(), fetchImpl, de
     api, store: new JsonStore(adapter, 'account', { token: null, user: null, lastSyncedAt: null }), profile, profileStore, library, events,
   });
   const progression = new ProgressionService({ profile, store: profileStore, library, events });
-  const sharing = new ShareService({ library, api, events, getAuthor: () => profile.data.playerName });
+  const sharing = new ShareService({
+    library, api, events, getAuthor: () => profile.data.playerName,
+    publishBlockedReason: (definition) => progression.publishBlockedReason(definition),
+  });
 
   const memorySink = new MemoryAnalyticsSink();
   const analytics = new Analytics({

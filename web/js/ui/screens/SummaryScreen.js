@@ -102,10 +102,11 @@ export class SummaryScreen extends Screen {
   }
 
   #again(run) {
-    const { library } = this.services;
+    const { library, progression } = this.services;
     const heroIds = run.party.map((hero) => hero.contentId);
+    const dungeon = library.get(run.dungeon.id);
     if (run.tags.daily) this.app.session.startDaily();
-    else if (heroIds.every((id) => library.has(id)) && library.has(run.dungeon.id)) this.app.session.startRun({ dungeonId: run.dungeon.id, heroIds });
+    else if (dungeon && !progression.partyProblem(dungeon, heroIds)) this.app.session.startRun({ dungeonId: run.dungeon.id, heroIds });
     else {
       this.app.navigate('play');
       return;

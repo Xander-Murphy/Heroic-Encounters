@@ -33,7 +33,7 @@ export const SCHOOL_ICONS = Object.freeze({
   physical: '⚔️', arcane: '🔮', fire: '🔥', frost: '❄️', holy: '✨', nature: '🌿', shadow: '🌑',
 });
 
-export const ROLE_ICONS = Object.freeze({ damage: '⚔️', tank: '🛡️', healer: '💚', support: '🎵' });
+export const ROLE_ICONS = Object.freeze({ damage: '⚔️', tank: '🛡️', healer: '💚', support: '🎵', hybrid: '🔀' });
 
 /** Quick-pick portraits for the workshop (players can also type any emoji). */
 export const PORTRAIT_CHOICES = Object.freeze([

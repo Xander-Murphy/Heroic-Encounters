@@ -40,6 +40,9 @@ Heroes also level up on their own, up to level 10. Every hero in the party earns
 ## Creating content (Workshop)
 
 - **New hero / enemy:** set stats, pick a portrait and color, and add abilities (start from a template, then tweak). The preview card and power rating update as you type.
+- **Hero roles come from abilities.** Whatever most abilities do sets the role: mostly healing makes a healer, mostly defense a tank, and mostly attacks a damage dealer. An even mix makes a **hybrid**.
+- **Using custom heroes:** heroes you create or import can be taken into runs, and uploaded to the community, once you reach **player level 3**. You can design and share them by string or link before then.
+- **Built-in dungeons** take built-in heroes, or custom heroes rated **Fair** or below (every built-in hero is Fair). Stronger custom heroes can still enter dungeons made by players.
 - **Bosses:** set an enemy's rank to Boss to add phases — effects it gains when its health drops below a threshold.
 - **New dungeon:** add waves, choose which enemies can appear in each wave and how many, then pick the boss.
 - **Remix:** start from a built-in or imported item without changing the original.

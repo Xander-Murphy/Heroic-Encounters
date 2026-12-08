@@ -131,8 +131,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 16px; outline: none; }
 .progress { height: 10px; background: #0006; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); margin: 4px 0; }
 .progress > div { height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-strong)); border-radius: 6px; transition: width 0.6s ease; }
 .progress.small { height: 7px; }
-.errors, .errors-box ul { margin: 4px 0; padding-left: 18px; color: #f08a7e; font-size: 0.88rem; }
-.errors-box { border: 2px solid var(--red); border-radius: 8px; padding: 8px 10px; margin: 10px 0; }
+.errors { margin: 4px 0; padding-left: 18px; color: #f08a7e; font-size: 0.88rem; }
 .empty-state { text-align: center; padding: 30px 16px; border: 2px dashed var(--border); border-radius: var(--radius); margin: 12px 0; }
 .empty-icon { font-size: 44px; }
 

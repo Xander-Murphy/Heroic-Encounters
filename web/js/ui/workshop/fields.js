@@ -127,10 +127,10 @@ export function portraitPicker({ draft, key, onChange, label = 'Portrait' }) {
   return wrap(label, h('div', {}, input, h('details', {}, h('summary', {}, 'Pick one'), choices)), { id, help: 'Any emoji works — paste or type your own.' });
 }
 
-/** A titled, collapsible section of a form. */
-export function section(title, children, { open = true, description = null } = {}) {
+/** A titled, collapsible section of a form. `help` (e.g. a ? icon) goes after the title. */
+export function section(title, children, { open = true, description = null, help = null } = {}) {
   return h('details', { class: 'form-section', open },
-    h('summary', {}, title),
+    h('summary', {}, title, help),
     description ? h('p', { class: 'muted' }, description) : null,
     h('div', { class: 'form-grid' }, children));
 }
