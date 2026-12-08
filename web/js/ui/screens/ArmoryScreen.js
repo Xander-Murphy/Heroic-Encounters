@@ -4,7 +4,9 @@ import { h, plural } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
 import { characterCard } from '../components/Card.js';
 import { heroLevelLine, openTrainingDialog, trainButton } from '../components/TrainingDialog.js';
+import { tabsWithHelp } from '../components/Guide.js';
 import { emptyState, tabs } from '../components/widgets.js';
+import { ARMORY_GUIDE } from './screenGuides.js';
 
 /**
  * Hero levels and skill points: every hero the player can use, with a Train
@@ -13,6 +15,7 @@ import { emptyState, tabs } from '../components/widgets.js';
 export class ArmoryScreen extends Screen {
   static nav = 'armory';
   static title = 'Armory';
+  static guide = ARMORY_GUIDE;
 
   enter() {
     this.tab = this.params.tab ?? 'base';
@@ -30,12 +33,12 @@ export class ArmoryScreen extends Screen {
     const tabLabel = (label, heroes) => (waitingIn(heroes) ? `${label} ⬆️` : label);
 
     return [
-      screenHeader('Armory', `Heroes earn experience from every run and a skill point each level, up to level ${HERO_MAX_LEVEL}. Spend points to train their stats.`),
+      screenHeader(['Armory', this.help('levels')], `Heroes earn experience from every run and a skill point each level, up to level ${HERO_MAX_LEVEL}. Spend points to train their stats.`, this.guideActions()),
       waiting ? h('p', { class: 'celebrate' }, `⬆️ ${plural(waiting, 'skill point')} waiting to be spent.`) : null,
-      tabs([
+      tabsWithHelp(tabs([
         { id: 'base', label: tabLabel('Base heroes', builtIn), count: builtIn.length },
         { id: 'external', label: tabLabel('Created & imported', own), count: own.length },
-      ], this.tab, (id) => { this.tab = id; this.refresh(); }),
+      ], this.tab, (id) => { this.tab = id; this.refresh(); }), this.help('heroes')),
       this.tab === 'base'
         ? [h('div', { class: 'card-grid' }, builtIn.map((hero) => this.#heroCell(hero))),
           locked ? h('p', { class: 'muted' }, `${plural(locked, 'more hero', 'more heroes')} to unlock — see Profile → Heroes.`) : null]

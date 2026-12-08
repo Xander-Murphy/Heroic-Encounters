@@ -1,10 +1,13 @@
 import { h } from '../dom.js';
 import { Screen } from '../Screen.js';
+import { guideButton } from '../components/Guide.js';
 import { goalList, levelBar, nextGoals } from '../components/widgets.js';
+import { HOME_GUIDE } from './screenGuides.js';
 
 /** Landing screen: player progress, today's daily challenge, next goals and quick links. */
 export class HomeScreen extends Screen {
   static nav = 'home';
+  static guide = HOME_GUIDE;
 
   render() {
     const { profile } = this.services;
@@ -16,13 +19,15 @@ export class HomeScreen extends Screen {
       h('div', { class: 'hero-banner' },
         h('h1', { class: 'title' }, 'Heroic Encounters'),
         h('p', { class: 'tagline' }, 'Build a party of three. Brave the dungeon. Share your legends.'),
-        h('div', { class: 'row' }, h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, '⚔️ Play'))),
+        h('div', { class: 'row' },
+          h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, '⚔️ Play'),
+          guideButton(HOME_GUIDE, '📖 How to play'))),
       h('div', { class: 'home-grid' },
-        h('div', { class: 'panel' }, h('h2', {}, 'Your journey'), levelBar(profile), this.#records()),
+        h('div', { class: 'panel' }, h('h2', {}, 'Your journey', this.help('journey')), levelBar(profile), this.#records()),
         this.#dailyPanel(),
-        h('div', { class: 'panel' }, h('h2', {}, 'Next goals'), goalList(nextGoals(this.services))),
+        h('div', { class: 'panel' }, h('h2', {}, 'Next goals', this.help('goals')), goalList(nextGoals(this.services))),
         h('div', { class: 'panel' },
-          h('h2', {}, 'Make it yours'),
+          h('h2', {}, 'Make it yours', this.help('create')),
           h('p', {}, 'Design heroes, monsters and whole dungeons, then send them to friends with a share string or community code.'),
           h('div', { class: 'row-left' },
             h('button', { onclick: () => this.app.navigate('edit-hero') }, '🦸 Create a hero'),
@@ -48,7 +53,7 @@ export class HomeScreen extends Screen {
     const streak = profile.currentStreak();
 
     return h('div', { class: ['panel', 'daily-panel', won && 'done'] },
-      h('div', { class: 'daily-head' }, h('h2', {}, '📅 Daily Challenge'), h('span', { class: 'muted' }, daily.key)),
+      h('div', { class: 'daily-head' }, h('h2', {}, '📅 Daily Challenge', this.help('daily')), h('span', { class: 'muted' }, daily.key)),
       h('p', {}, h('b', {}, `${dungeon.icon} ${dungeon.name}`), ' with a fixed team — the same for every player today.'),
       h('div', { class: 'modifier' }, h('b', {}, modifier.label), ': ', modifier.description),
       h('div', { class: 'daily-team' }, daily.heroIds.map((id) => {

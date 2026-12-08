@@ -1,4 +1,5 @@
 import { h } from './dom.js';
+import { guideButton, helpIcon } from './components/Guide.js';
 
 /**
  * Base class for every screen (State pattern: the App holds one current
@@ -13,6 +14,8 @@ export class Screen {
   static title = '';
   /** Whether navigating here should add a browser-history entry. */
   static historyEnabled = true;
+  /** Page help (see components/Guide.js): a ? beside headings and a "How it works" button. */
+  static guide = null;
 
   constructor(app, params = {}) {
     this.app = app;
@@ -33,6 +36,16 @@ export class Screen {
   /** Subscribe to an event bus event for as long as the screen is shown. */
   listen(event, handler) {
     this.disposers.push(this.services.events.on(event, handler));
+  }
+
+  /** A ? explaining one topic of this screen's guide, or null. */
+  help(topic) {
+    return helpIcon(this.constructor.guide, topic);
+  }
+
+  /** The "How it works" button for the page header, or nothing if the screen has no guide. */
+  guideActions() {
+    return this.constructor.guide ? [guideButton(this.constructor.guide)] : [];
   }
 
   render() {
