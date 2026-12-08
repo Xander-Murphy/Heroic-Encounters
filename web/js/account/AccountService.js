@@ -146,10 +146,9 @@ export class AccountService {
     this.state = { token, user, lastSyncedAt: null };
     this.store.save(this.state);
     this.api.token = token;
-    // Use the account name as the creator name if there isn't one yet (without
-    // a timestamp, so a name already saved on the account wins).
-    if (!this.profile.data.playerName) {
-      this.profile.data.playerName = user.username;
+    // The account name is the creator name shown on shared content.
+    if (this.profile.data.playerName !== user.username) {
+      this.profile.setPlayerName(user.username);
       this.profileStore.save(this.profile.toJSON());
     }
     this.events.emit('account.changed', { user });

@@ -18,7 +18,7 @@ export class HomeScreen extends Screen {
         h('p', { class: 'tagline' }, 'Build a party of three. Brave the dungeon. Share your legends.'),
         h('div', { class: 'row' }, h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, '⚔️ Play'))),
       h('div', { class: 'home-grid' },
-        h('div', { class: 'panel' }, h('h2', {}, 'Your journey'), levelBar(profile), this.#namePrompt(), this.#records()),
+        h('div', { class: 'panel' }, h('h2', {}, 'Your journey'), levelBar(profile), this.#records()),
         this.#dailyPanel(),
         h('div', { class: 'panel' }, h('h2', {}, 'Next goals'), goalList(nextGoals(this.services))),
         h('div', { class: 'panel' },
@@ -29,23 +29,6 @@ export class HomeScreen extends Screen {
             h('button', { onclick: () => this.app.navigate('edit-dungeon') }, '🏰 Build a dungeon'),
             h('button', { onclick: () => this.app.navigate('community') }, '📥 Import from a friend')))),
     ];
-  }
-
-  #namePrompt() {
-    const { profile } = this.services;
-    if (profile.data.playerName) return null;
-    const input = h('input', { type: 'text', maxlength: 32, placeholder: 'Your name', 'aria-label': 'Your name' });
-    return h('form', {
-      class: 'name-prompt',
-      onsubmit: (event) => {
-        event.preventDefault();
-        const name = input.value.trim();
-        if (!name) return;
-        profile.setPlayerName(name);
-        this.services.saveProfile();
-        this.refresh();
-      },
-    }, h('label', {}, 'What should friends see as the creator of your content?'), h('div', { class: 'row-left' }, input, h('button', { type: 'submit' }, 'Save')));
   }
 
   #records() {

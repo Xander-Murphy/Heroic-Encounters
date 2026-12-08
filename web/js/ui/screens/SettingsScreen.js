@@ -2,7 +2,7 @@ import { copyToClipboard, h, percent } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
 import { Modal } from '../components/Modal.js';
 
-/** Account, name, accessibility, analytics consent, server address, save backup and the server's key metrics. */
+/** Account, accessibility, analytics consent, save backup and the server's key metrics. */
 export class SettingsScreen extends Screen {
   static nav = 'settings';
   static title = 'Settings';
@@ -25,24 +25,12 @@ export class SettingsScreen extends Screen {
   }
 
   render() {
-    const { settings, saveSettings, profile } = this.services;
-    const nameInput = h('input', { type: 'text', maxlength: 32, value: profile.data.playerName, 'aria-label': 'Player name' });
+    const { settings, saveSettings } = this.services;
 
     return [
       screenHeader('Settings'),
       h('div', { class: 'settings-grid' },
         this.#accountPanel(),
-
-        h('section', { class: 'panel' },
-          h('h2', {}, 'Player'),
-          h('label', { class: 'field' }, 'Creator name (shown on content you share)', nameInput),
-          h('button', {
-            onclick: () => {
-              profile.setPlayerName(nameInput.value);
-              this.services.saveProfile();
-              this.app.toaster.show('Name saved.', { icon: '✅' });
-            },
-          }, 'Save name')),
 
         h('section', { class: 'panel' },
           h('h2', {}, 'Display'),
@@ -71,33 +59,8 @@ export class SettingsScreen extends Screen {
           h('hr'),
           h('button', { class: 'danger', onclick: () => this.#reset() }, 'Reset all progress')),
 
-        h('section', { class: 'panel' },
-          h('h2', {}, 'Community server'),
-          h('p', { class: 'muted' }, this.services.devServer
-            ? 'Dev mode (npm run dev): leave empty to use this local server and its database, so testing doesn\'t touch the shared one.'
-            : this.services.defaultServerUrl
-            ? `Leave empty to use the shared server (${this.services.defaultServerUrl}). Set an address to use a different one, e.g. one you host for friends.`
-            : 'Leave empty to use the server this page came from. Set an address (e.g. https://my-server.example) if you host the game files somewhere else, like GitHub Pages.'),
-          this.#serverForm()),
-
         this.metrics ? this.#metricsPanel() : null),
     ];
-  }
-
-  #serverForm() {
-    const { settings, saveSettings, api, defaultServerUrl } = this.services;
-    const input = h('input', { type: 'url', placeholder: 'https://…', value: settings.serverUrl, 'aria-label': 'Server address' });
-    return h('form', {
-      class: 'row-left',
-      onsubmit: async (event) => {
-        event.preventDefault();
-        saveSettings({ serverUrl: input.value.trim() });
-        api.baseUrl = (input.value.trim() || defaultServerUrl).replace(/\/+$/, '');
-        const ok = await api.checkHealth();
-        this.app.toaster.show(ok ? 'Connected to the community server.' : 'Could not reach that server. Playing offline.', { icon: ok ? '🌐' : '🔌', tone: ok ? 'good' : 'info' });
-        location.reload();
-      },
-    }, input, h('button', { type: 'submit' }, 'Save & reconnect'));
   }
 
   #accountPanel() {
@@ -146,7 +109,7 @@ export class SettingsScreen extends Screen {
       },
     },
     h('h2', {}, 'Account'),
-    h('p', {}, 'Sign in to save your progress and creations online and play on any device. Anything already in this browser is added to the account.'),
+    h('p', {}, 'Sign in to save your progress and creations online and play on any device. Anything already in this browser is added to the account. Your username is shown as the creator of content you share.'),
     h('label', { class: 'field' }, 'Username', username),
     h('label', { class: 'field' }, 'Password (at least 8 characters)', password),
     h('div', { class: 'row-left' },
@@ -171,7 +134,7 @@ export class SettingsScreen extends Screen {
     const row = (label, value) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, value));
     const peak = Math.max(1, ...metrics.dailyActiveLast7.map((day) => day.players));
     return h('section', { class: 'panel wide' },
-      h('h2', {}, '📈 Game metrics (this server)'),
+      h('h2', {}, '📈 Game metrics'),
       h('p', { class: 'muted' }, 'The key metrics from the business plan, from anonymous statistics.'),
       h('div', { class: 'metrics-layout' },
         h('table', { class: 'stats-table' }, h('tbody', {},
