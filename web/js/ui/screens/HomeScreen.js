@@ -5,6 +5,8 @@ import { goalList, levelBar, nextGoals } from '../components/widgets.js';
 import { ROLE_ICONS } from '../themes.js';
 import { ACCOUNT_UNLOCKS, ROLE_JOBS, TUTORIAL_RUN } from '../../progression/Onboarding.js';
 import { Modal } from '../components/Modal.js';
+import { coachBubble, placeCoachHint } from '../components/CoachHint.js';
+import { RENOWN } from '../../progression/ProgressionService.js';
 import { HOME_GUIDE } from './screenGuides.js';
 
 /**
@@ -18,6 +20,48 @@ export class HomeScreen extends Screen {
   enter() {
     // After the page is on screen, so the pop-up opens over Home
     setTimeout(() => this.#promptTutorial(), 0);
+    const onResize = () => placeCoachHint(this.root, this.root);
+    window.addEventListener('resize', onResize);
+    this.disposers.push(() => window.removeEventListener('resize', onResize));
+  }
+
+  /** After every redraw, move the Daily tour's hint (if any) next to what it describes, and into view when it's new. */
+  refresh() {
+    const root = super.refresh();
+    requestAnimationFrame(() => {
+      placeCoachHint(this.root, this.root);
+      const bubble = this.root.querySelector('.coach-hint.placed');
+      if (bubble && bubble.textContent !== this.shownHint) {
+        this.shownHint = bubble.textContent;
+        bubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    });
+    return root;
+  }
+
+  /** The Daily Challenge tour's current step (see Onboarding.js DAILY_TOUR), beside the part of the panel it explains. */
+  #dailyTourHint() {
+    const { onboarding, library, progression } = this.services;
+    if (!onboarding.showsDailyTour) return null;
+    const daily = this.app.session.dailyChallenge();
+    const modifier = daily.createModifier();
+    const hint = onboarding.dailyTourHint({
+      twist: modifier.label,
+      trialHeroes: daily.heroIds.map((id) => library.get(id)).filter((hero) => !progression.isHeroAvailable(hero)).map((hero) => hero.name),
+      reward: RENOWN.dailyWin,
+    });
+    if (!hint) return null;
+    const anchors = { head: '.daily-panel h2', twist: '.daily-panel .modifier', team: '.daily-panel .daily-team', start: '.daily-panel .daily-start' };
+    const next = () => { onboarding.nextDailyHint(); this.refresh(); };
+    return coachBubble({
+      text: hint.text,
+      selector: anchors[hint.anchor],
+      // Beside the Daily panel, level with what it explains, so the page needn't scroll (below it on narrow screens)
+      side: 'right',
+      beside: '.daily-panel',
+      buttons: hint.last ? [] : [{ label: 'Next ➜', onClick: next }, { label: 'Skip', onClick: () => { onboarding.endDailyTour(); this.refresh(); } }],
+      dismissible: hint.last,
+    }, next);
   }
 
   render() {
@@ -43,12 +87,12 @@ export class HomeScreen extends Screen {
       this.#onboardingPanel(),
       h('div', { class: 'home-grid' },
         h('div', { class: 'panel' }, h('h2', {}, 'Your journey', this.help('journey')), levelBar(profile, { prompt: this.#signInLinks() }), this.#records()),
-        // The daily challenge needs an account (see Onboarding.js)
-        // Hidden without an account; with one, shown locked until its level (see Onboarding.js)
+        // The Daily Challenge: hidden without an account; with one, shown locked until its level (see Onboarding.js)
         this.services.onboarding.showsDaily ? this.#dailyPanel() : null,
         h('div', { class: 'panel' }, h('h2', {}, 'Next goals', this.help('goals')), goalList(nextGoals(this.services))),
         // Creating and sharing need an account (the Workshop and Community are locked without one)
         this.services.onboarding.hasAccount ? this.#createPanel() : null),
+      this.#dailyTourHint(),
     ];
   }
 
@@ -191,9 +235,10 @@ export class HomeScreen extends Screen {
         ? `Completed today ✓ — come back tomorrow to keep your ${streak}-day streak.`
         : streak ? `Win today to extend your ${streak}-day streak! (+75 renown)` : 'Win to start a streak. (+75 renown)'),
       h('button', {
-        class: won ? '' : 'primary',
+        class: ['daily-start', won ? '' : 'primary'],
         onclick: async () => {
           if (!await this.app.confirmReplaceRun()) return;
+          this.services.onboarding.endDailyTour(); // taking the challenge ends the tour
           this.app.session.startDaily();
           this.app.navigate('combat');
         },

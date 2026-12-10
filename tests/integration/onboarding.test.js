@@ -139,9 +139,10 @@ describe('Onboarding', () => {
   });
 
   it('keeps the pop-up seen on another device when saves merge', () => {
-    const merged = mergeSaves({ profile: { tutorialPromptedAt: 0, armoryTourAt: 99 } }, { profile: { tutorialPromptedAt: 1234, armoryTourAt: 0 } });
+    const merged = mergeSaves({ profile: { tutorialPromptedAt: 0, armoryTourAt: 99, dailyTourAt: 0 } }, { profile: { tutorialPromptedAt: 1234, armoryTourAt: 0, dailyTourAt: 7 } });
     assert.equal(merged.profile.tutorialPromptedAt, 1234);
     assert.equal(merged.profile.armoryTourAt, 99, 'the Armory tour runs once across devices');
+    assert.equal(merged.profile.dailyTourAt, 7);
   });
 
   it('starts the tutorial with a balanced party, including heroes not unlocked yet', () => {
@@ -281,5 +282,45 @@ describe('Tutorial combat hints', () => {
     onboarding.endArmoryTour();
     assert.equal(onboarding.armoryHint({ heroName: 'Koryne', unspent: 0, dialogOpen: false }), null);
     assert.equal(onboarding.shouldTourArmory, false);
+  });
+
+  it('tours the Daily Challenge on Home once it opens, one step at a time', () => {
+    const profile = new Profile();
+    const steps = [];
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } }, events: { emit: (name, { id }) => steps.push(id) } });
+    const context = { twist: 'Swift Foes', trialHeroes: ['Thorne', 'Morwen'], reward: 75 };
+    profile.data.armoryTourAt = 1; // the Armory invite is done with
+    while (profile.level < 2) profile.addRenown(10);
+    assert.equal(onboarding.dailyTourHint(context), null, 'not before the Daily Challenge opens');
+    while (profile.level < 3) profile.addRenown(10);
+
+    const seen = [];
+    for (let hint = onboarding.dailyTourHint(context); hint; hint = onboarding.dailyTourHint(context)) {
+      seen.push(hint);
+      onboarding.nextDailyHint();
+    }
+    assert.deepEqual(seen.map((hint) => hint.anchor), ['head', 'twist', 'team', 'start']);
+    assert.match(seen[1].text, /Today's is Swift Foes/);
+    assert.match(seen[2].text, /join on Trial \(today: Thorne and Morwen\)/);
+    assert.match(seen[3].text, /\+75 renown/);
+    assert.deepEqual(seen.map((hint) => hint.last), [false, false, false, true]);
+    assert.deepEqual(steps, ['daily-intro', 'daily-twist', 'daily-team', 'daily-reward']);
+    assert.ok(profile.data.dailyTourAt > 0, 'only once');
+  });
+
+  it('waits for the Armory invite, and ends when skipped or the challenge is taken', () => {
+    const profile = new Profile();
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } } });
+    const context = { twist: 'Swift Foes', trialHeroes: [], reward: 75 };
+    while (profile.level < 3) profile.addRenown(10);
+    assert.equal(onboarding.showsDailyTour, false, 'one bubble at a time: the Armory invite first');
+    onboarding.hideArmoryInvite();
+    assert.equal(onboarding.dailyTourHint(context).id, 'daily-intro');
+    onboarding.nextDailyHint();
+    assert.doesNotMatch(onboarding.dailyTourHint(context).text, /Trial/, 'no trial heroes today');
+    onboarding.nextDailyHint();
+    assert.doesNotMatch(onboarding.dailyTourHint(context).text, /Trial/);
+    onboarding.endDailyTour();
+    assert.equal(onboarding.dailyTourHint(context), null);
   });
 });

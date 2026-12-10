@@ -83,6 +83,7 @@
 }
 .coach-above::after { bottom: -9px; border-top: none; border-left: none; }
 .coach-below::after { top: -9px; border-bottom: none; border-right: none; }
+.coach-right::after { left: -9px; top: var(--arrow-top, 50%); margin: -7px 0 0; border-top: none; border-right: none; }
 @keyframes coach-in { from { opacity: 0; transform: translateY(4px); } }
 [data-motion="reduced"] .coach-hint.placed { animation: none; }
 @media (prefers-reduced-motion: reduce) { [data-motion="system"] .coach-hint.placed { animation: none; } }

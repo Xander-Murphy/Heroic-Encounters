@@ -24,7 +24,7 @@ Your progress and everything you create or import is saved in your browser. Afte
 
 ## Daily challenge
 
-With an account, from level 3, Home shows today's challenge: a fixed dungeon, team and twist — the same for every player. Win it for bonus renown and keep your streak going day after day.
+With an account, from level 3, Home shows today's challenge: a fixed dungeon, team and twist — the same for every player. Win it for bonus renown and keep your streak going day after day. The first time it opens, a short tour on Home walks you through it: the twist, the set party (with trial heroes) and the reward.
 
 ## Progress
 

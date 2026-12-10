@@ -43,7 +43,7 @@ export class ArmoryScreen extends Screen {
       const bubble = this.root.querySelector('.coach-hint.placed');
       if (bubble && bubble.textContent !== this.shownHint) {
         this.shownHint = bubble.textContent;
-        bubble.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        bubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
     });
     return root;
@@ -66,7 +66,9 @@ export class ArmoryScreen extends Screen {
     if (!this.tourHeroId || this.tab !== 'base' || this.dialogOpen) return null;
     const hint = onboarding.armoryHint(this.#tourContext(this.tourHeroId, false));
     if (!hint) return null;
-    return coachBubble({ ...hint, selector: `.roster-cell[data-hero="${this.tourHeroId}"] .hero-progress button`, side: 'below' }, () => {
+    // Beside the hero's card, level with its Train button, so the page needn't scroll (below it when there's no room)
+    const cell = `.roster-cell[data-hero="${this.tourHeroId}"]`;
+    return coachBubble({ ...hint, selector: `${cell} .hero-progress button`, side: 'right', beside: cell }, () => {
       onboarding.dismissArmoryHint(hint.id);
       this.refresh();
     });

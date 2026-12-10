@@ -198,3 +198,6 @@
 /* Play, until the tutorial is won (see PlayScreen #tutorialFirst) */
 .tutorial-first { max-width: 640px; }
 .tutorial-first .tutorial-heroes { margin: 12px 0 16px; }
+
+/* The Daily Challenge tour's hint floats over Home (see HomeScreen) */
+.screen-home { position: relative; }

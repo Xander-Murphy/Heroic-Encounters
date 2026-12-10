@@ -23,7 +23,8 @@
  *
  * Once the Armory opens (level 2, with an account), a bubble on the menu
  * invites the player in, and their first visit gives a short tour of hero
- * upgrades (ARMORY_HINTS): earning skill points, and spending them.
+ * upgrades (ARMORY_HINTS): earning skill points, and spending them. Once the
+ * Daily Challenge opens (level 3), Home tours its panel (DAILY_TOUR).
  *
  * Screens ask questions (`stage`, `canOpen`, `inMenu`, ...) and never check
  * the rules themselves, so adding or reordering a stage touches only this file.
@@ -189,6 +190,38 @@ const ARMORY_HINTS = Object.freeze([
   },
 ]);
 
+/**
+ * The Daily Challenge tour on Home, one step at a time ("Next"). `anchor`
+ * names the part of the Daily panel it points at; `context` is
+ * { twist, trialHeroes: [names], reward }.
+ */
+const DAILY_TOUR = Object.freeze([
+  {
+    id: 'daily-intro',
+    anchor: 'head',
+    text: () => 'The Daily Challenge is open! Every day brings a new one: the same dungeon, party and twist for every player.',
+  },
+  {
+    id: 'daily-twist',
+    anchor: 'twist',
+    text: ({ twist }) => `Each day has a twist that changes the rules. Today's is ${twist}, so plan your fight around it.`,
+  },
+  {
+    id: 'daily-team',
+    anchor: 'team',
+    text: ({ trialHeroes }) => [
+      'The party is chosen for you.',
+      trialHeroes.length ? `Heroes you haven't unlocked yet join on Trial (today: ${trialHeroes.join(' and ')}), so it's a chance to try them.` : null,
+      'Everyone fights at base stats, without training, so it\'s fair for all.',
+    ].filter(Boolean).join(' '),
+  },
+  {
+    id: 'daily-reward',
+    anchor: 'start',
+    text: ({ reward }) => `Win for +${reward} renown, and win on days in a row to build a streak 🔥. Lost? Try again: the bonus comes with your first win each day.`,
+  },
+]);
+
 export class OnboardingService {
   /** `save()` persists the profile (and schedules a cloud sync). `account` is the AccountService (or anything with `user`). */
   constructor({ profile, account = null, save = () => {}, events = null }) {
@@ -199,6 +232,7 @@ export class OnboardingService {
     this.hintsDone = new Set(); // combat hints done in this tutorial run
     this.armoryTour = null; // hint ids done while the Armory tour runs, or null
     this.armoryInviteHidden = false; // "Later" on the menu bubble, until the next visit to the game
+    this.dailyStep = 0; // the Daily tour's current step (from the start again on the next visit, if unfinished)
   }
 
   /** The first stage the player hasn't completed. */
@@ -410,6 +444,33 @@ export class OnboardingService {
       this.armoryTour.add(hint.id);
     }
     if (ARMORY_HINTS.every((hint) => this.armoryTour.has(hint.id))) this.endArmoryTour();
+  }
+
+  /** The Daily Challenge is open and its tour hasn't run (after the Armory invite, so one bubble at a time). */
+  get showsDailyTour() {
+    return this.canPlayDaily && !this.profile.data.dailyTourAt && !this.showsArmoryInvite;
+  }
+
+  /** The Daily tour's current step, as { id, anchor, text, last }, or null. */
+  dailyTourHint(context) {
+    if (!this.showsDailyTour) return null;
+    const step = DAILY_TOUR[this.dailyStep];
+    return { id: step.id, anchor: step.anchor, text: step.text(context), last: this.dailyStep === DAILY_TOUR.length - 1 };
+  }
+
+  /** "Next" (or "Got it" on the last step). */
+  nextDailyHint() {
+    if (!this.showsDailyTour) return;
+    this.events?.emit('tutorial.step', { id: DAILY_TOUR[this.dailyStep].id });
+    this.dailyStep += 1;
+    if (this.dailyStep >= DAILY_TOUR.length) this.endDailyTour();
+  }
+
+  /** Ends the Daily tour for good: finished, skipped, or the player took the challenge. */
+  endDailyTour() {
+    if (this.profile.data.dailyTourAt) return;
+    this.profile.data.dailyTourAt = Date.now();
+    this.save();
   }
 
   /** The pop-up was answered: 'play' or 'explore'. */
