@@ -3,7 +3,11 @@ import { describe, it } from 'node:test';
 
 import { mergeSaves } from '../../web/js/persistence/cloudSave.js';
 import { MemoryStorageAdapter } from '../../web/js/persistence/storage.js';
-import { TUTORIAL_RUN } from '../../web/js/progression/Onboarding.js';
+import { RunState } from '../../web/js/engine/DungeonRun.js';
+import { OnboardingService, TUTORIAL_RUN } from '../../web/js/progression/Onboarding.js';
+import { ACHIEVEMENTS } from '../../web/js/progression/achievements.js';
+import { Profile } from '../../web/js/progression/Profile.js';
+import { nextGoals } from '../../web/js/ui/components/widgets.js';
 import { createServices } from '../../web/js/services.js';
 import { GameSession } from '../../web/js/ui/GameSession.js';
 
@@ -23,7 +27,48 @@ describe('Onboarding', () => {
     services.profile.incrementStat('runsWon');
     assert.equal(services.onboarding.offersTutorial, false);
     assert.equal(services.onboarding.shouldPromptTutorial, false);
-    assert.equal(services.onboarding.stage, 'playing');
+    assert.equal(services.onboarding.stage, 'account', 'next: create an account');
+  });
+
+  it('gives players without an account only Home and Play, and everything once signed in', () => {
+    const profile = new Profile();
+    const account = { user: null };
+    const onboarding = new OnboardingService({ profile, account });
+    assert.deepEqual(['home', 'play', 'armory', 'workshop', 'community', 'profile', 'settings'].filter((id) => onboarding.inMenu(id)), ['home', 'play']);
+    for (const id of ['combat', 'summary', 'settings']) assert.ok(onboarding.canOpen(id), `${id} stays reachable`);
+    for (const id of ['workshop', 'edit-hero', 'community', 'armory', 'profile']) assert.equal(onboarding.canOpen(id), false, id);
+
+    account.user = { id: 'u1', username: 'tester' };
+    assert.ok(['armory', 'workshop', 'community', 'profile', 'settings'].every((id) => onboarding.inMenu(id) && onboarding.canOpen(id)));
+    assert.equal(onboarding.stage, 'tutorial', 'signed in, still offered the tutorial before the first win');
+    profile.incrementStat('runsWon');
+    assert.equal(onboarding.stage, 'playing');
+  });
+
+  it('keeps the daily challenge, and daily and community goals, for players with an account', () => {
+    const { services } = setup();
+    const categories = () => nextGoals(services, 100).map((goal) => ACHIEVEMENTS.find((achievement) => achievement.name === goal.title)?.category).filter(Boolean);
+    assert.equal(services.onboarding.canPlayDaily, false);
+    assert.ok(!categories().some((category) => ['daily', 'community'].includes(category)), 'no daily or community goals without an account');
+
+    services.account.state = { token: 't', user: { id: 'u1', username: 'tester' }, lastSyncedAt: null };
+    assert.equal(services.onboarding.canPlayDaily, true);
+    assert.ok(categories().includes('daily'));
+  });
+
+  it('asks for an account after the first win only, and only without one', () => {
+    const profile = new Profile();
+    const account = { user: null };
+    const onboarding = new OnboardingService({ profile, account });
+    const won = { state: RunState.WON };
+    profile.incrementStat('runsWon');
+    assert.equal(onboarding.shouldPromptAccountAfter(won), true);
+    assert.equal(onboarding.shouldPromptAccountAfter({ state: RunState.LOST }), false);
+    profile.incrementStat('runsWon');
+    assert.equal(onboarding.shouldPromptAccountAfter(won), false, 'not on every win');
+    profile.data.stats.runsWon = 1;
+    account.user = { id: 'u1', username: 'tester' };
+    assert.equal(onboarding.shouldPromptAccountAfter(won), false, 'already signed in');
   });
 
   it('shows the tutorial pop-up once, but keeps offering the tutorial', () => {

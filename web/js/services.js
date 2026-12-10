@@ -52,7 +52,7 @@ export function createServices({ adapter = createDefaultAdapter(), fetchImpl, de
     profileStore.save(profile.toJSON());
     account.scheduleSync();
   };
-  const onboarding = new OnboardingService({ profile, save: saveProfile, events });
+  const onboarding = new OnboardingService({ profile, account, save: saveProfile, events });
 
   const memorySink = new MemoryAnalyticsSink();
   const analytics = new Analytics({

@@ -11,6 +11,8 @@ Your progress and everything you create or import is saved in your browser. Afte
 
 **Tutorial:** on your first visit a pop-up offers the tutorial. It sends a ready-made party into Emberdeep Chasm: Koryne (damage) plus Thorne (tank) and Elara (healer) on trial. Its first wave is a gentle warm-up, and short hints walk you through your first round: reading what enemies intend, giving each hero an action, aiming it, and executing the round. Choose **Explore first** to look around; **Play the tutorial** stays on Home (and Play) until you win a run, whether that's the tutorial or a run of your own.
 
+**Account:** without an account the menu has just **Home** and **Play**. After your first win you're asked to create a free account (a username and password, no email; it needs the community server, so not while offline). Once you're signed in the rest of the menu opens (Armory, Workshop, Community, Profile and Settings), along with the Daily Challenge on Home. You can sign in any time with the **🔑 Sign in** button at the top.
+
 1. **Play** → choose three heroes (click a card; click again to remove) and a dungeon.
 2. Each round, every hero gets one action. Click a hero (or it's selected for you), pick an ability, then click a target if asked. Enemy cards show what they **intend** to do.
 3. Press **Execute Round** (or Enter). Faster characters act first — the turn-order bar shows the order.
@@ -22,7 +24,7 @@ Your progress and everything you create or import is saved in your browser. Afte
 
 ## Daily challenge
 
-Home shows today's challenge: a fixed dungeon, team and twist — the same for every player. Win it for bonus renown and keep your streak going day after day.
+With an account, Home shows today's challenge: a fixed dungeon, team and twist — the same for every player. Win it for bonus renown and keep your streak going day after day.
 
 ## Progress
 

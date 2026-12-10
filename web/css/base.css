@@ -261,3 +261,4 @@ dialog.modal::backdrop { background: #000a; }
   .server-status::first-letter { font-size: 0.9rem; }
   .header-signin .signin-label { display: none; }
 }
+.nav-btn[hidden] { display: none; }

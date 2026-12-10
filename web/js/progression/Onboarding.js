@@ -1,17 +1,37 @@
 /**
- * Where a player is in their introduction to the game, so the UI can offer
- * a new player the tutorial without getting in the way of exploring.
+ * Where a player is in their introduction to the game, and which screens
+ * they can open, so a new player sees one clear path instead of everything:
  *
- * Stages are worked out from the profile rather than stored: a stage is done
- * when its `isComplete` rule holds, much like the unlock rules in
- * UnlockPolicy.js. That keeps onboarding in step across devices for free
- * (the profile already syncs) and lets players who started before onboarding
- * existed skip it automatically. The only thing stored is when the tutorial
- * pop-up was shown (`tutorialPromptedAt`), so it appears once, not on every visit.
+ *   tutorial  until the first win  Home and Play only; the tutorial is on offer
+ *   account   won, no account      Home and Play only; asked to create an account
+ *   playing   signed in            every screen
  *
- * Screens ask questions (`offersTutorial`, `shouldPromptTutorial`) and never
- * check the rules themselves, so adding or reordering a stage touches only this file.
+ * The Daily Challenge also needs an account.
+ *
+ * Players without an account only ever get Home and Play (plus the screens a
+ * run passes through, and Settings, where the account form lives). Signing in
+ * opens the full menu, whatever the stage.
+ *
+ * Stages are worked out from the profile and the account rather than stored:
+ * a stage is done when its `isComplete` rule holds, much like the unlock rules
+ * in UnlockPolicy.js. That keeps onboarding in step across devices for free.
+ * The only thing stored is when the tutorial pop-up was shown
+ * (`tutorialPromptedAt`), so it appears once, not on every visit.
+ *
+ * Screens ask questions (`stage`, `canOpen`, `inMenu`, ...) and never check
+ * the rules themselves, so adding or reordering a stage touches only this file.
  */
+
+import { RunState } from '../engine/DungeonRun.js';
+
+/** Screens a player without an account can open: the menu's Home and Play, the screens a run passes through, and Settings (for the account form). */
+const GUEST_SCREENS = Object.freeze(new Set(['home', 'play', 'combat', 'summary', 'settings']));
+/** Menu items a player without an account sees. */
+const GUEST_MENU = Object.freeze(new Set(['home', 'play']));
+/** Achievement categories that need an account (the daily challenge, and creating and sharing), so they aren't suggested as goals without one. */
+const ACCOUNT_GOAL_CATEGORIES = Object.freeze(new Set(['daily', 'community']));
+/** What an account unlocks, for prompts. */
+export const ACCOUNT_UNLOCKS = 'the Daily Challenge, Workshop, Armory, Community and Profile';
 
 /**
  * The tutorial run: one starting damage hero plus a tank and a healer on
@@ -88,7 +108,11 @@ const STAGES = Object.freeze([
   {
     // The tutorial is on offer until the player wins a run: the tutorial itself, or one of their own
     id: 'tutorial',
-    isComplete: (profile) => profile.stat('runsWon') > 0,
+    isComplete: (onboarding) => onboarding.profile.stat('runsWon') > 0,
+  },
+  {
+    id: 'account', // asked to create an account, which opens the full menu
+    isComplete: (onboarding) => onboarding.hasAccount,
   },
   {
     id: 'playing', // nothing left to introduce
@@ -97,9 +121,10 @@ const STAGES = Object.freeze([
 ]);
 
 export class OnboardingService {
-  /** `save()` persists the profile (and schedules a cloud sync). */
-  constructor({ profile, save = () => {}, events = null }) {
+  /** `save()` persists the profile (and schedules a cloud sync). `account` is the AccountService (or anything with `user`). */
+  constructor({ profile, account = null, save = () => {}, events = null }) {
     this.profile = profile;
+    this.account = account;
     this.save = save;
     this.events = events;
     this.hintsDone = new Set(); // combat hints done in this tutorial run
@@ -107,12 +132,41 @@ export class OnboardingService {
 
   /** The first stage the player hasn't completed. */
   get stage() {
-    return STAGES.find((stage) => !stage.isComplete(this.profile)).id;
+    return STAGES.find((stage) => !stage.isComplete(this)).id;
   }
 
-  /** True while Home should offer the tutorial. */
+  get hasAccount() {
+    return Boolean(this.account?.user);
+  }
+
+  /** Whether the player may open a screen (by its App id). */
+  canOpen(screenId) {
+    return this.hasAccount || GUEST_SCREENS.has(screenId);
+  }
+
+  /** Whether a menu item is shown (by its App id). */
+  inMenu(screenId) {
+    return this.hasAccount || GUEST_MENU.has(screenId);
+  }
+
+  /** The Daily Challenge needs an account (it's hidden from new players). */
+  get canPlayDaily() {
+    return this.hasAccount;
+  }
+
+  /** Whether achievements in this category can be suggested as goals. */
+  canPursue(category) {
+    return this.hasAccount || !ACCOUNT_GOAL_CATEGORIES.has(category);
+  }
+
+  /** True when a finished run was the player's first win and they have no account: time to ask for one. */
+  shouldPromptAccountAfter(run) {
+    return run?.state === RunState.WON && this.profile.stat('runsWon') === 1 && !this.hasAccount;
+  }
+
+  /** True while Home and Play should offer the tutorial (until the first win, with or without an account). */
   get offersTutorial() {
-    return this.stage === 'tutorial';
+    return this.profile.stat('runsWon') === 0;
   }
 
   /** True when the tutorial pop-up hasn't been shown yet (it appears once). */

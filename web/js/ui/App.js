@@ -3,6 +3,7 @@ import { Modal } from './components/Modal.js';
 import { openImportDialog } from './components/ShareDialogs.js';
 import { Toaster } from './components/Toast.js';
 import { hideTooltip } from './components/Tooltip.js';
+import { ACCOUNT_UNLOCKS } from '../progression/Onboarding.js';
 import { h } from './dom.js';
 import { GameSession } from './GameSession.js';
 import { ArmoryScreen } from './screens/ArmoryScreen.js';
@@ -67,6 +68,7 @@ export class App {
     this.signInButton = h('button', { class: 'header-signin', hidden: true, 'aria-label': 'Sign in or create an account', onclick: () => this.openSignIn() },
       h('span', { 'aria-hidden': 'true' }, '🔑'), h('span', { class: 'signin-label' }, ' Sign in'));
     root.replaceChildren(this.#buildHeader(), this.main);
+    this.#updateMenu();
   }
 
   async start() {
@@ -122,6 +124,12 @@ export class App {
    */
   navigate(screenId, params = {}, options = {}) {
     if (!SCREENS[screenId]) throw new Error(`Unknown screen: ${screenId}`);
+    // Players without an account only get Home and Play (see Onboarding.js)
+    if (!this.services.onboarding.canOpen(screenId)) {
+      const label = NAV.find((item) => item.id === screenId)?.label;
+      this.promptAccount(`${label ? `The ${label}` : 'This page'} opens up once you have a free account, along with the rest of the menu.`);
+      return this.#stay(options);
+    }
     const verdict = this.current?.confirmLeave ? this.current.confirmLeave(screenId) : true;
     if (verdict instanceof Promise) {
       return verdict.then((ok) => (ok ? this.#show(screenId, params, options) : this.#stay(options)));
@@ -221,6 +229,35 @@ export class App {
       this.signInButton);
   }
 
+  /**
+   * Ask a player without an account to make one (it opens the full menu).
+   * Offline, explains that accounts need the server. Resolves true if they went to the form.
+   */
+  async promptAccount(message, { title = 'Create a free account' } = {}) {
+    const online = this.services.api.available;
+    const go = await new Modal({
+      title,
+      body: h('div', {},
+        h('p', {}, message),
+        h('p', { class: 'muted' }, online
+          ? "It only takes a username and password, no email. Your progress so far comes with you, and it's saved online so you can play on any device."
+          : "The community server can't be reached right now, so accounts can't be made. Try again when you're back online.")),
+      actions: online
+        ? [{ label: 'Not now', value: false }, { label: 'I have an account', value: 'login' }, { label: 'Create a free account', value: true, primary: true }]
+        : [{ label: 'OK', value: false, primary: true }],
+    }).open();
+    if (go) this.openSignIn(go === 'login' ? 'login' : 'register');
+    return Boolean(go);
+  }
+
+  /** Show only the menu items this player can use; leave a screen they've lost access to (signed out). */
+  #updateMenu() {
+    const { onboarding } = this.services;
+    for (const [id, button] of this.navButtons) button.hidden = !onboarding.inMenu(id);
+    const currentId = Object.keys(SCREENS).find((id) => this.current instanceof SCREENS[id]);
+    if (currentId && !onboarding.canOpen(currentId)) this.navigate('home', {}, { replace: true });
+  }
+
   /** Go to the account form in Settings ('login' or 'register'), with the cursor in it. */
   openSignIn(mode = 'login') {
     return this.navigate('settings', { account: mode });
@@ -258,7 +295,13 @@ export class App {
     events.on('achievement.unlocked', ({ name, icon }) => this.toaster.show(name, { icon, title: 'Achievement unlocked', tone: 'gold' }));
     events.on('hero.unlocked', ({ name }) => this.toaster.show(`${name} has joined your roster!`, { icon: '🎉', title: 'New hero', tone: 'gold', duration: 5000 }));
     events.on('level.up', ({ level }) => this.toaster.show(`You reached level ${level}.`, { icon: '⭐', title: 'Level up', tone: 'gold' }));
-    events.on('account.changed', () => this.#updateServerStatus());
+    events.on('account.changed', () => {
+      const hadFullMenu = [...this.navButtons.values()].every((button) => !button.hidden);
+      this.#updateMenu();
+      this.#updateServerStatus();
+      const hasFullMenu = [...this.navButtons.values()].every((button) => !button.hidden);
+      if (hasFullMenu && !hadFullMenu) this.toaster.show(`Now open: ${ACCOUNT_UNLOCKS}.`, { icon: '🔓', title: 'Unlocked', tone: 'gold', duration: 5000 });
+    });
     events.on('account.synced', ({ changed }) => {
       // Progress from another device arrived; redraw, but never in the middle of a fight.
       if (changed && !(this.current instanceof CombatScreen)) this.refresh();

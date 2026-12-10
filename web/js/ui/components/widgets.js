@@ -36,7 +36,7 @@ export function progressBar(current, target, label = '') {
  * with progress (Business.md: "a clear sense of advancement").
  */
 export function nextGoals(services, limit = 3) {
-  const { profile, progression, library } = services;
+  const { profile, progression, library, onboarding } = services;
   const context = progression.achievementContext();
   const goals = [];
 
@@ -55,7 +55,7 @@ export function nextGoals(services, limit = 3) {
   }
 
   for (const achievement of ACHIEVEMENTS) {
-    if (profile.hasAchievement(achievement.id)) continue;
+    if (profile.hasAchievement(achievement.id) || !onboarding.canPursue(achievement.category)) continue;
     const progress = achievement.progress(profile, context);
     if (!progress) continue;
     goals.push({ icon: achievement.icon, title: achievement.name, text: achievement.description, ...progress, weight: progress.current / progress.target });

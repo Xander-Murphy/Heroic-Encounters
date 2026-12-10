@@ -3,7 +3,7 @@ import { Screen } from '../Screen.js';
 import { guideButton } from '../components/Guide.js';
 import { goalList, levelBar, nextGoals } from '../components/widgets.js';
 import { ROLE_ICONS } from '../themes.js';
-import { ROLE_JOBS, TUTORIAL_RUN } from '../../progression/Onboarding.js';
+import { ACCOUNT_UNLOCKS, ROLE_JOBS, TUTORIAL_RUN } from '../../progression/Onboarding.js';
 import { Modal } from '../components/Modal.js';
 import { HOME_GUIDE } from './screenGuides.js';
 
@@ -40,28 +40,40 @@ export class HomeScreen extends Screen {
             ]
             : h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, '⚔️ Play'),
           guideButton(HOME_GUIDE, '📖 How to play'))),
-      this.#tutorialPanel(),
+      this.#onboardingPanel(),
       h('div', { class: 'home-grid' },
         h('div', { class: 'panel' }, h('h2', {}, 'Your journey', this.help('journey')), levelBar(profile, { prompt: this.#signInLinks() }), this.#records()),
-        this.#dailyPanel(),
+        // The daily challenge needs an account (see Onboarding.js)
+        this.services.onboarding.canPlayDaily ? this.#dailyPanel() : null,
         h('div', { class: 'panel' }, h('h2', {}, 'Next goals', this.help('goals')), goalList(nextGoals(this.services))),
-        h('div', { class: 'panel' },
+        // Creating and sharing need an account (the Workshop and Community are locked without one)
+        this.services.onboarding.hasAccount ? h('div', { class: 'panel' },
           h('h2', {}, 'Make it yours', this.help('create')),
           h('p', {}, 'Design heroes, monsters and whole dungeons, then send them to friends with a share string or community code.'),
           h('div', { class: 'row-left' },
             h('button', { onclick: () => this.app.navigate('edit-hero') }, '🦸 Create a hero'),
             h('button', { onclick: () => this.app.navigate('edit-dungeon') }, '🏰 Build a dungeon'),
-            h('button', { onclick: () => this.app.navigate('community') }, '📥 Import from a friend')))),
+            h('button', { onclick: () => this.app.navigate('community') }, '📥 Import from a friend'))) : null),
     ];
   }
 
   /**
-   * The tutorial offer, until the player wins a run (see Onboarding.js). Hidden
-   * while the tutorial run is in progress: the Resume button above covers that.
+   * The next onboarding step (see Onboarding.js): the tutorial until the first
+   * win, then creating an account. The tutorial offer hides while the tutorial
+   * run is in progress: the Resume button above covers that.
    */
-  #tutorialPanel() {
+  #onboardingPanel() {
+    const { onboarding } = this.services;
     const run = this.app.session.run;
-    if (!this.services.onboarding.offersTutorial || (run && !run.isOver && run.tags.tutorial)) return null;
+    if (onboarding.stage === 'account') {
+      return h('div', { class: 'callout tutorial-callout' },
+        h('span', {}, '🔓 ', h('b', {}, 'Unlock the full game.'), ` Create a free account to open ${ACCOUNT_UNLOCKS}, and keep your progress safe.`),
+        h('button', {
+          class: 'primary',
+          onclick: () => this.app.promptAccount(`Create a free account to unlock ${ACCOUNT_UNLOCKS}: take on a new challenge every day, design your own heroes and dungeons, see every hero in the Armory, and share with friends.`),
+        }, 'Create a free account'));
+    }
+    if (!onboarding.offersTutorial || (run && !run.isOver && run.tags.tutorial)) return null;
     return h('div', { class: 'callout tutorial-callout' },
       h('span', {}, '🎓 ', h('b', {}, 'New here?'), ' Play the tutorial: a ready-made party of a tank, a damage dealer and a healer takes on the first dungeon.'),
       h('button', { class: 'primary', onclick: () => this.#startTutorial() }, 'Play the tutorial'));
@@ -126,7 +138,7 @@ export class HomeScreen extends Screen {
     return h('div', { class: 'stat-row' },
       h('div', { class: 'stat' }, h('b', {}, profile.stat('runsWon')), h('small', {}, 'dungeons cleared')),
       h('div', { class: 'stat' }, h('b', {}, profile.stat('enemiesDefeated')), h('small', {}, 'enemies defeated')),
-      h('div', { class: 'stat' }, h('b', {}, profile.currentStreak()), h('small', {}, 'day streak 🔥')));
+      this.services.onboarding.canPlayDaily ? h('div', { class: 'stat' }, h('b', {}, profile.currentStreak()), h('small', {}, 'day streak 🔥')) : null);
   }
 
   #dailyPanel() {
