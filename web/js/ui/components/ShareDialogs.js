@@ -136,7 +136,7 @@ export async function openShareDialog(app, id) {
         disabled: !api.available,
         onclick: () => {
           closeDialog();
-          app.navigate('settings');
+          app.openSignIn();
         },
       }, 'Sign in'));
       return;

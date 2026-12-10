@@ -1,6 +1,26 @@
 import { copyToClipboard, h, percent } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
 import { Modal } from '../components/Modal.js';
+import { showRecoveryCode } from '../components/RecoveryCode.js';
+import { tabs } from '../components/widgets.js';
+
+const ACCOUNT_MODES = {
+  login: {
+    title: 'Account',
+    intro: 'Sign in to save your progress and creations online, play on any device, and publish to the community. Anything already in this browser is added to the account.',
+    submitLabel: 'Sign in',
+  },
+  register: {
+    title: 'Account',
+    intro: 'Create a free account to keep your progress online, play on any device, and publish to the community. No email needed: you\'ll get a recovery code instead, in case you forget your password.',
+    submitLabel: 'Create account',
+  },
+  reset: {
+    title: 'Forgot your password?',
+    intro: 'Enter your username, the recovery code you saved when you made the account, and a new password.',
+    submitLabel: 'Set new password',
+  },
+};
 
 /** Account, accessibility, analytics consent, save backup and the server's key metrics. */
 export class SettingsScreen extends Screen {
@@ -9,9 +29,14 @@ export class SettingsScreen extends Screen {
 
   enter() {
     this.busy = false;
+    // 'login' | 'register' | 'reset' (forgot password). Other screens can open a mode with { account: 'register' }.
+    this.accountMode = ACCOUNT_MODES[this.params.account] ? this.params.account : 'login';
+    this.showPassword = false;
     // Kept across re-renders (e.g. when metrics arrive) so typing isn't wiped.
-    this.usernameInput = h('input', { type: 'text', name: 'username', autocomplete: 'username', maxlength: 24, required: true, 'aria-label': 'Username' });
-    this.passwordInput = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', minlength: 8, maxlength: 200, required: true, 'aria-label': 'Password' });
+    this.usernameInput = h('input', { type: 'text', id: 'account-username', name: 'username', autocomplete: 'username', maxlength: 24, required: true, autocapitalize: 'none', spellcheck: 'false', 'aria-describedby': 'account-username-hint' });
+    this.passwordInput = h('input', { type: 'password', id: 'account-password', name: 'password', minlength: 8, maxlength: 200, required: true });
+    this.recoveryInput = h('input', { type: 'text', id: 'account-recovery', name: 'recovery-code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 40, placeholder: 'XXXX-XXXX-XXXX-XXXX' });
+    if (this.params.account) this.focusAfterRefresh = '#account-username';
     this.listen('account.changed', () => this.refresh());
     this.listen('account.synced', () => this.refresh());
     this.listen('server.status', () => this.#loadMetrics());
@@ -82,6 +107,7 @@ export class SettingsScreen extends Screen {
         h('h2', {}, 'Account'),
         h('p', {}, 'Signed in as ', h('b', {}, user.username), '. Your progress and creations sync to your account automatically, so you can pick up on any device.'),
         h('p', { class: 'muted' }, synced),
+        this.#recoveryNote(user),
         h('div', { class: 'row-left' },
           h('button', { disabled: this.busy, onclick: () => this.#accountAction(async () => {
             const ok = await account.sync();
@@ -93,28 +119,97 @@ export class SettingsScreen extends Screen {
           }) }, 'Sign out')));
     }
 
-    const { usernameInput: username, passwordInput: password } = this;
-    const submit = (mode) => this.#accountAction(async () => {
-      const signedIn = mode === 'register'
-        ? await account.register(username.value.trim(), password.value)
-        : await account.login(username.value.trim(), password.value);
+    const mode = this.accountMode;
+    const { usernameInput: username, passwordInput: password, recoveryInput: recovery } = this;
+    // Password managers offer a generated password for new-password and fill a saved one for current-password.
+    password.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+    password.type = this.showPassword ? 'text' : 'password';
+    recovery.required = mode === 'reset';
+
+    const submit = () => this.#accountAction(async () => {
+      const name = username.value.trim();
+      if (mode === 'login') {
+        const user = await account.login(name, password.value);
+        password.value = '';
+        this.app.toaster.show(`Signed in as ${user.username}.`, { icon: '🔑', tone: 'good' });
+        return;
+      }
+      const { user, recoveryCode } = mode === 'register'
+        ? await account.register(name, password.value)
+        : await account.resetPassword(name, recovery.value, password.value);
       password.value = '';
-      this.app.toaster.show(mode === 'register' ? `Welcome, ${signedIn.username}! Your progress now saves to your account.` : `Signed in as ${signedIn.username}.`, { icon: '🔑', tone: 'good' });
+      recovery.value = '';
+      this.accountMode = 'login';
+      // An older server sends no code; the account panel then offers to make one.
+      if (recoveryCode) await showRecoveryCode({ username: user.username, code: recoveryCode, reason: mode === 'register' ? 'new' : 'reset' });
+      this.app.toaster.show(mode === 'register' ? `Welcome, ${user.username}! Your progress now saves to your account.` : `Password changed. Signed in as ${user.username}.`, { icon: '🔑', tone: 'good' });
     });
+
+    const switchTo = (next) => {
+      this.accountMode = next;
+      this.focusAfterRefresh = '#account-username';
+      this.refresh();
+    };
+
+    const { title, intro, submitLabel } = ACCOUNT_MODES[mode];
     return h('form', {
-      class: 'panel',
+      class: 'panel account-form',
+      'aria-labelledby': 'account-heading',
       onsubmit: (event) => {
         event.preventDefault();
-        submit(event.submitter?.value === 'register' ? 'register' : 'login');
+        submit();
       },
     },
-    h('h2', {}, 'Account'),
-    h('p', {}, 'Sign in to save your progress and creations online and play on any device. Anything already in this browser is added to the account. Your username is shown as the creator of content you share.'),
-    h('label', { class: 'field' }, 'Username', username),
-    h('label', { class: 'field' }, 'Password (at least 8 characters)', password),
+    h('h2', { id: 'account-heading' }, title),
+    mode === 'reset' ? null : tabs([{ id: 'login', label: 'Sign in' }, { id: 'register', label: 'Create account' }], mode, switchTo),
+    h('p', {}, intro),
+    h('div', { class: 'field' },
+      h('label', { for: 'account-username' }, 'Username'), username,
+      h('small', { id: 'account-username-hint', class: 'muted' }, mode === 'register' ? '3–24 letters, numbers, - or _.' : '')),
+    mode === 'reset' ? h('div', { class: 'field' },
+      h('label', { for: 'account-recovery' }, 'Recovery code'), recovery,
+      h('small', { class: 'muted' }, 'The code you saved when you made the account.')) : null,
+    h('div', { class: 'field' },
+      h('label', { for: 'account-password' }, mode === 'login' ? 'Password' : 'New password (at least 8 characters)'),
+      h('div', { class: 'password-field' },
+        password,
+        h('button', {
+          type: 'button',
+          class: 'password-toggle',
+          'aria-label': this.showPassword ? 'Hide password' : 'Show password',
+          'aria-pressed': String(this.showPassword),
+          'aria-controls': 'account-password',
+          onclick: () => { this.showPassword = !this.showPassword; this.focusAfterRefresh = '#account-password'; this.refresh(); },
+        }, this.showPassword ? 'Hide' : 'Show'))),
     h('div', { class: 'row-left' },
-      h('button', { class: 'primary', type: 'submit', value: 'login', disabled: this.busy }, 'Sign in'),
-      h('button', { type: 'submit', value: 'register', disabled: this.busy }, 'Create account')));
+      h('button', { class: 'primary', type: 'submit', disabled: this.busy }, submitLabel),
+      mode === 'login' ? h('button', { type: 'button', class: 'link', onclick: () => switchTo('reset') }, 'Forgot password?') : null,
+      mode === 'reset' ? h('button', { type: 'button', class: 'link', onclick: () => switchTo('login') }, '← Back to sign in') : null));
+  }
+
+  /** Signed-in accounts without a recovery code (made before codes existed) are nudged to make one. */
+  #recoveryNote(user) {
+    const missing = !user.hasRecoveryCode;
+    return h('div', { class: missing ? 'callout' : '' },
+      missing ? h('p', {}, h('b', {}, 'No recovery code yet. '), 'If you forget your password there is no way back in. Make a recovery code and keep it safe.') : null,
+      h('button', { class: missing ? 'primary' : 'link', disabled: this.busy, onclick: () => this.#replaceRecoveryCode(user) },
+        missing ? '🔑 Make a recovery code' : 'Lost your recovery code? Make a new one'));
+  }
+
+  async #replaceRecoveryCode(user) {
+    const password = h('input', { type: 'password', autocomplete: 'current-password', id: 'recovery-password', required: true });
+    const confirmed = await new Modal({
+      title: 'Make a new recovery code',
+      body: h('div', {},
+        h('p', {}, 'Enter your password to make a new recovery code. Any earlier code will stop working.'),
+        h('div', { class: 'field' }, h('label', { for: 'recovery-password' }, 'Password'), password)),
+      actions: [{ label: 'Cancel', value: false }, { label: 'Make code', value: true, primary: true }],
+    }).open();
+    if (!confirmed) return;
+    await this.#accountAction(async () => {
+      const code = await this.services.account.newRecoveryCode(password.value);
+      await showRecoveryCode({ username: user.username, code, reason: 'replaced' });
+    });
   }
 
   async #accountAction(task) {

@@ -24,7 +24,11 @@ function ensureElement() {
     if (target !== current) showTooltip(target);
   };
   document.addEventListener('mouseover', show);
-  document.addEventListener('focusin', show);
+  // Only keyboard focus opens a tooltip. Screens move focus themselves after a click
+  // (e.g. to the next action in combat), and a tooltip popping up there looks like a glitch.
+  document.addEventListener('focusin', (event) => {
+    if (event.target.matches?.(':focus-visible')) show(event);
+  });
   document.addEventListener('scroll', hideTooltip, { passive: true, capture: true });
   return tooltipElement;
 }

@@ -49,7 +49,7 @@ export class CharacterEditorScreen extends EditorScreen {
       ], { help: this.help('stats') }),
       section('Resistances', ALL_SCHOOLS.map((school) => numberField({
         label: SCHOOL_LABELS[school], draft: draft.resistances, key: school, range: LIMITS.resistance, suffix: '%', onChange: update,
-      })), { open: false, description: 'Positive values reduce damage from that school; negative values are weaknesses.', help: this.help('resistances') }),
+      })), { part: 'resistances', open: false, description: 'Positive values reduce damage from that school; negative values are weaknesses.', help: this.help('resistances') }),
       ...this.renderExtraSections(),
       section(`Abilities (${draft.abilities.length}/${LIMITS.abilities[1]})`, [this.#abilityList()], { description: 'Everyone also has a Basic Attack that is always available.', help: this.help('abilities') }),
       section('Death rattle (optional)', [this.#deathRattle()], {
@@ -105,7 +105,7 @@ export class CharacterEditorScreen extends EditorScreen {
           onclick: () => { draft.abilities.push(preset.build()); this.rebuild(); },
         }, preset.label))))
       : null;
-    return h('div', { class: 'ability-list wide' }, editors, adder);
+    return h('div', { class: 'ability-list wide', 'data-key': 'abilities' }, editors, adder);
   }
 
   renderPreview(value) {

@@ -35,7 +35,7 @@ export class HeroEditorScreen extends CharacterEditorScreen {
     this.prepareDraft();
     this.roleDisplay = h('output', { class: 'role-display' }, roleLabel(draft.role));
     return [
-      textField({ label: 'Class', draft, key: 'className', max: LIMITS.shortText, onChange: update, help: 'e.g. Bard, Paladin, Alchemist' }),
+      textField({ label: 'Class', draft, key: 'className', max: LIMITS.shortText, onChange: update, required: true, help: 'e.g. Bard, Paladin, Alchemist' }),
       textField({ label: 'Specialization (optional)', draft, key: 'specialization', max: LIMITS.shortText, onChange: update }),
       h('div', { class: 'field' },
         h('label', {}, 'Role'),

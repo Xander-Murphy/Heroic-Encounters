@@ -4,7 +4,7 @@ import { LIMITS } from '../../content/schema.js';
 import { h } from '../dom.js';
 import { StatusEffectEditor } from './AbilityEditor.js';
 import { CharacterEditorScreen } from './CharacterEditorScreen.js';
-import { numberField, section, selectField, textField } from './fields.js';
+import { numberField, partOf, section, selectField, textField } from './fields.js';
 import { ENEMY_GUIDE } from './editorGuides.js';
 import { ABILITY_PRESETS, defaultPhaseStatus } from './presets.js';
 
@@ -53,7 +53,7 @@ export class EnemyEditorScreen extends CharacterEditorScreen {
     const { draft, update } = this;
     if (draft.rank !== EnemyRank.BOSS) return [];
     draft.phases ??= [];
-    const phases = draft.phases.map((phase, index) => h('fieldset', { class: 'ability-editor' },
+    const phases = draft.phases.map((phase, index) => h('fieldset', { class: 'ability-editor', ...partOf('phases', index) },
       h('legend', {}, `Phase ${index + 1}`),
       h('div', { class: 'ability-tools' }, h('button', { type: 'button', class: 'icon-button danger', 'aria-label': 'Remove phase', onclick: () => { draft.phases.splice(index, 1); this.rebuild(); } }, '✕')),
       h('div', { class: 'form-grid' },
@@ -63,7 +63,7 @@ export class EnemyEditorScreen extends CharacterEditorScreen {
       new StatusEffectEditor({ status: phase.status, onChange: update, durationRange: LIMITS.phaseDuration }).render()));
 
     return [section('Boss phases', [
-      h('div', { class: 'wide' }, phases,
+      h('div', { class: 'wide', 'data-key': 'phases' }, phases,
         draft.phases.length < LIMITS.phases[1]
           ? h('button', {
             type: 'button',

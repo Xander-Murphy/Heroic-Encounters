@@ -12,6 +12,7 @@
   --gold: #e0b34a;
   --gold-strong: #f2c75c;
   --red: #c0453a;
+  --error-text: #f08a7e;
   --green: #5aa55a;
   --blue: #4f8fd0;
   --focus: #4db8ff;
@@ -32,6 +33,7 @@
     --text-muted: #6f6249;
     --gold: #a8791a;
     --gold-strong: #8a6210;
+    --error-text: #a3281e;
     --shadow: 0 4px 14px #5a462033;
     color-scheme: light;
   }
@@ -152,6 +154,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 16px; outline: none; }
 .server-status { font: 0.8rem var(--font-ui); white-space: nowrap; }
 .server-status.online { color: #7fd07f; }
 .server-status.offline { color: var(--text-muted); }
+.header-signin { padding: 4px 10px; margin: 0; font: 600 0.85rem var(--font-ui); white-space: nowrap; }
 
 .screen-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px; margin-bottom: 8px; }
 .screen-header h1 { margin-bottom: 2px; }
@@ -256,4 +259,5 @@ dialog.modal::backdrop { background: #000a; }
   .main-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .server-status { font-size: 0; }
   .server-status::first-letter { font-size: 0.9rem; }
+  .header-signin .signin-label { display: none; }
 }
