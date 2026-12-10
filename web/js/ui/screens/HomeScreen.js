@@ -2,12 +2,26 @@ import { h } from '../dom.js';
 import { Screen } from '../Screen.js';
 import { guideButton } from '../components/Guide.js';
 import { goalList, levelBar, nextGoals } from '../components/widgets.js';
+import { ROLE_ICONS } from '../themes.js';
+import { TUTORIAL_RUN } from '../../progression/Onboarding.js';
+import { Modal } from '../components/Modal.js';
 import { HOME_GUIDE } from './screenGuides.js';
 
-/** Landing screen: player progress, today's daily challenge, next goals and quick links. */
+/**
+ * Landing screen: player progress, today's daily challenge, next goals and quick links.
+ * New players are also offered the tutorial (see Onboarding.js).
+ */
 export class HomeScreen extends Screen {
   static nav = 'home';
   static guide = HOME_GUIDE;
+
+  /** What each role does, in a few words, for the tutorial's party. */
+  static ROLE_JOBS = Object.freeze({ tank: 'takes the hits', damage: 'defeats enemies', healer: 'keeps everyone standing' });
+
+  enter() {
+    // After the page is on screen, so the pop-up opens over Home
+    setTimeout(() => this.#promptTutorial(), 0);
+  }
 
   render() {
     const { profile } = this.services;
@@ -29,6 +43,7 @@ export class HomeScreen extends Screen {
             ]
             : h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, '⚔️ Play'),
           guideButton(HOME_GUIDE, '📖 How to play'))),
+      this.#tutorialPanel(),
       h('div', { class: 'home-grid' },
         h('div', { class: 'panel' }, h('h2', {}, 'Your journey', this.help('journey')), levelBar(profile, { prompt: this.#signInLinks() }), this.#records()),
         this.#dailyPanel(),
@@ -41,6 +56,52 @@ export class HomeScreen extends Screen {
             h('button', { onclick: () => this.app.navigate('edit-dungeon') }, '🏰 Build a dungeon'),
             h('button', { onclick: () => this.app.navigate('community') }, '📥 Import from a friend')))),
     ];
+  }
+
+  /**
+   * The tutorial offer, until the player wins a run (see Onboarding.js). Hidden
+   * while the tutorial run is in progress: the Resume button above covers that.
+   */
+  #tutorialPanel() {
+    const run = this.app.session.run;
+    if (!this.services.onboarding.offersTutorial || (run && !run.isOver && run.tags.tutorial)) return null;
+    return h('div', { class: 'callout tutorial-callout' },
+      h('span', {}, '🎓 ', h('b', {}, 'New here?'), ' Play the tutorial: a ready-made party of a tank, a damage dealer and a healer takes on the first dungeon.'),
+      h('button', { class: 'primary', onclick: () => this.#startTutorial() }, 'Play the tutorial'));
+  }
+
+  /** Shown once, the first time a new player reaches Home: play the tutorial now, or explore first. */
+  async #promptTutorial() {
+    const { onboarding, library } = this.services;
+    // Not over a share link being imported, or a run that's already going
+    if (this.app.current !== this || !onboarding.shouldPromptTutorial || this.app.session.hasActiveRun) return;
+    if (/^#(import|code)=/.test(location.hash)) return;
+    const dungeon = library.get(TUTORIAL_RUN.dungeonId);
+    const choice = await new Modal({
+      title: 'Welcome to Heroic Encounters!',
+      body: h('div', { class: 'tutorial-prompt' },
+        h('p', {}, 'Lead a party of three heroes through monster-filled dungeons, one round at a time. The tutorial gives you a ready-made party:'),
+        h('ul', { class: 'tutorial-heroes' }, TUTORIAL_RUN.heroIds.map((id) => {
+          const hero = library.get(id);
+          return h('li', { class: 'tutorial-hero' },
+            h('span', { class: 'mini-portrait', 'aria-hidden': 'true' }, hero.portrait),
+            h('b', {}, hero.name),
+            h('small', { class: 'muted' }, `${ROLE_ICONS[hero.role] ?? ''} ${hero.role}: ${HomeScreen.ROLE_JOBS[hero.role] ?? ''}`));
+        })),
+        h('p', { class: 'muted' }, `First stop: ${dungeon.icon} ${dungeon.name}. Rather look around first? You can start the tutorial from Home whenever you like.`)),
+      actions: [
+        { label: 'Explore first', value: 'explore' },
+        { label: '⚔️ Play the tutorial', value: 'play', primary: true },
+      ],
+    }).open();
+    onboarding.tutorialPrompted(choice ?? 'explore');
+    if (choice === 'play') this.#startTutorial();
+  }
+
+  async #startTutorial() {
+    if (!await this.app.confirmReplaceRun()) return;
+    this.app.session.startTutorial();
+    this.app.navigate('combat');
   }
 
   /**

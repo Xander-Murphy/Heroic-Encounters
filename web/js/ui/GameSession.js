@@ -3,6 +3,7 @@ import { Random } from '../engine/Random.js';
 import { createModifier } from '../engine/RunModifier.js';
 import { DailyChallenge } from '../progression/DailyChallenge.js';
 import { applyTraining } from '../progression/HeroLevels.js';
+import { TUTORIAL_RUN } from '../progression/Onboarding.js';
 
 const SAVE_KEY = 'run';
 const SAVE_VERSION = 1;
@@ -55,6 +56,26 @@ export class GameSession {
     return this.#begin(recipe);
   }
 
+  /**
+   * The tutorial run: a ready-made balanced party (tank, damage, healer) in
+   * the first dungeon. The tank and healer are on trial, so the
+   * usual party rules don't apply, as in the daily challenge.
+   */
+  startTutorial() {
+    const { profile } = this.services.progression;
+    const { dungeonId, heroIds } = TUTORIAL_RUN;
+    // Next time, the Play screen starts from this party (the trial heroes drop out until unlocked)
+    this.lastTeam = [...heroIds];
+    this.lastDungeonId = dungeonId;
+    return this.#begin({
+      kind: 'tutorial',
+      dungeonId,
+      heroIds: [...heroIds],
+      heroPoints: Object.fromEntries(heroIds.map((id) => [id, structuredClone(profile.heroPoints(id))])),
+      seed: Date.now() >>> 0,
+    });
+  }
+
   startDaily() {
     const daily = this.dailyChallenge();
     const recipe = {
@@ -83,6 +104,8 @@ export class GameSession {
     if (!combat) return null;
     if (!replaying) this.services.progression.recordEncounter(combat.enemies);
     combat.planEnemyActions();
+    // Save the first wave as soon as it appears, so a reload before the first round keeps the run
+    if (!replaying && this.save?.steps.length === 0) this.#writeSave();
     return combat;
   }
 
@@ -142,7 +165,7 @@ export class GameSession {
       }
       if (JSON.stringify(this.#checksum()) !== JSON.stringify(save.check)) throw new Error('Replay diverged');
       this.save = save;
-      if (save.recipe.kind === 'normal') {
+      if (save.recipe.kind === 'normal' || save.recipe.kind === 'tutorial') {
         this.lastTeam = [...save.recipe.heroIds];
         this.lastDungeonId = save.recipe.dungeonId;
       }
@@ -179,7 +202,7 @@ export class GameSession {
       enemyFactory: library.enemyFactory,
       rng: new Random(recipe.seed),
       modifiers: recipe.kind === 'daily' ? [createModifier(recipe.modifier)] : [],
-      tags: recipe.kind === 'daily' ? { daily: recipe.key } : {},
+      tags: recipe.kind === 'daily' ? { daily: recipe.key } : recipe.kind === 'tutorial' ? { tutorial: true } : {},
     });
   }
 

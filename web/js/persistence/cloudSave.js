@@ -85,6 +85,7 @@ export function sanitizeProfile(raw) {
       lastWinKey: DATE_KEY_PATTERN.test(daily.lastWinKey ?? '') ? daily.lastWinKey : null,
     },
     playDays: lastDays(Array.isArray(profile.playDays) ? profile.playDays.filter((key) => DATE_KEY_PATTERN.test(key ?? '')) : []),
+    tutorialPromptedAt: timestamp(profile.tutorialPromptedAt),
     seenHeroes: [...new Set(Array.isArray(profile.seenHeroes) ? profile.seenHeroes.filter((id) => ID_PATTERN.test(id ?? '')) : [])].slice(0, MAX_MAP_KEYS),
   };
 }
@@ -170,6 +171,7 @@ function mergeProfiles(a, b) {
     daily: mergeDaily(a.daily, b.daily),
     playDays: lastDays([...a.playDays, ...b.playDays]),
     seenHeroes: [...new Set([...a.seenHeroes, ...b.seenHeroes])],
+    tutorialPromptedAt: Math.max(a.tutorialPromptedAt, b.tutorialPromptedAt),
   };
 }
 

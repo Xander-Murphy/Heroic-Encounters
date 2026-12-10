@@ -9,6 +9,8 @@ Your progress and everything you create or import is saved in your browser. Afte
 
 ## Playing
 
+**Tutorial:** on your first visit a pop-up offers the tutorial. It sends a ready-made party into Emberdeep Chasm: Koryne (damage) plus Thorne (tank) and Elara (healer) on trial. Choose **Explore first** to look around; **Play the tutorial** stays on Home (and Play) until you win a run, whether that's the tutorial or a run of your own.
+
 1. **Play** → choose three heroes (click a card; click again to remove) and a dungeon.
 2. Each round, every hero gets one action. Click a hero (or it's selected for you), pick an ability, then click a target if asked. Enemy cards show what they **intend** to do.
 3. Press **Execute Round** (or Enter). Faster characters act first — the turn-order bar shows the order.

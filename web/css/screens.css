@@ -180,3 +180,8 @@
 .training-pips { color: var(--gold); letter-spacing: 2px; }
 .hero-xp-lines { list-style: none; padding: 0; margin: 0 0 12px; }
 .hero-xp-lines li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+
+/* ---------- Tutorial offer (see Onboarding.js) ---------- */
+.tutorial-callout { margin-top: 16px; margin-bottom: 0; }
+.tutorial-heroes { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.tutorial-hero { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px; }

@@ -28,12 +28,28 @@ export class PlayScreen extends Screen {
   render() {
     return [
       screenHeader(['Choose your party', this.help('party')], 'Pick three heroes — mix damage, defense and healing — then choose a dungeon.', this.guideActions()),
+      this.#tutorialOffer(),
       this.#teamStrip(),
       this.#roster(),
       h('h2', { id: 'choose-dungeon', class: 'dungeon-heading' }, 'Choose a dungeon', this.help('dungeons')),
       this.#dungeons(),
       h('div', { class: 'sticky-start' }, this.#startButton()),
     ];
+  }
+
+  /** Until the player wins a run, the tutorial's ready-made party is offered here too. */
+  #tutorialOffer() {
+    if (!this.services.onboarding.offersTutorial || this.app.session.hasActiveRun) return null;
+    return h('div', { class: 'callout' },
+      h('span', {}, '🎓 New here? Play the tutorial with a ready-made party of a tank, a damage dealer and a healer.'),
+      h('div', { class: 'row-left' },
+        h('button', {
+          class: 'primary',
+          onclick: () => {
+            this.app.session.startTutorial();
+            this.app.navigate('combat');
+          },
+        }, '⚔️ Play the tutorial')));
   }
 
   #toggle(id) {

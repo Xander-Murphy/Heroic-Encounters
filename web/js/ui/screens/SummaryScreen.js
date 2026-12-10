@@ -37,8 +37,13 @@ export class SummaryScreen extends Screen {
           h('div', { class: 'card-row small-cards' }, run.party.map((hero) => characterCard(hero, { classes: 'small' }))),
           this.#communityActions(run))),
       h('div', { class: 'row' },
-        h('button', { class: 'primary big', onclick: () => this.#again(run) }, run.tags.daily ? 'Retry daily' : 'Run it again'),
-        h('button', { class: 'big', onclick: () => this.app.navigate('play') }, 'Change party'),
+        // After the tutorial's ready-made party, the next step is picking a party of their own
+        run.tags.tutorial
+          ? h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, 'Choose your own party')
+          : [
+            h('button', { class: 'primary big', onclick: () => this.#again(run) }, run.tags.daily ? 'Retry daily' : 'Run it again'),
+            h('button', { class: 'big', onclick: () => this.app.navigate('play') }, 'Change party'),
+          ],
         h('button', { class: 'big', onclick: () => this.app.navigate('home') }, 'Home')),
       h('h2', {}, 'Battle log'),
       new CombatLog({ entries: run.log, large: true, showLatest: false }).render(),
