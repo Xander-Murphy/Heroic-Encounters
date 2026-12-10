@@ -11,15 +11,6 @@ import { attachTooltip } from '../components/Tooltip.js';
 import { SCHOOL_ICONS } from '../themes.js';
 import { COMBAT_GUIDE } from './screenGuides.js';
 
-/** The tall cards shrink this far at most; past that the battlefield switches to the wide cards. */
-const MIN_TALL_SCALE = 0.85;
-/** The wide cards shrink this far at most; below this their text gets hard to read, so the page scrolls instead. */
-const MIN_WIDE_SCALE = 0.6;
-/** At this width and below, the layout is one column and cards wrap, so the rows aren't fitted. */
-const SINGLE_COLUMN_WIDTH = 900;
-/** Space kept free below the dock, matching main's bottom padding. */
-const BOTTOM_GAP = 16;
-
 /**
  * The fight. Turns clicks and key presses into Combat calls (the role the
  * original CombatController played) and animates each resolved action.
@@ -48,66 +39,6 @@ export class CombatScreen extends Screen {
     const onKey = (event) => this.#onKey(event);
     document.addEventListener('keydown', onKey);
     this.disposers.push(() => document.removeEventListener('keydown', onKey));
-
-    // A resize starts the fit afresh, so the cards can grow again in a bigger window
-    this.fit = { combat: null, layout: null };
-    const onResize = () => {
-      this.fit.layout = null;
-      this.#fitBattlefield();
-    };
-    window.addEventListener('resize', onResize);
-    this.disposers.push(() => window.removeEventListener('resize', onResize));
-  }
-
-  refresh() {
-    super.refresh();
-    // After the App has put the screen on the page (first render), but before it is painted
-    queueMicrotask(() => this.#fitBattlefield());
-    return this.root;
-  }
-
-  /**
-   * Fit the two card rows between the header and the dock without
-   * scrolling, taking the first of these that fits:
-   *   1. the normal tall cards at full size
-   *   2. the tall cards scaled down (CSS zoom), to MIN_TALL_SCALE at most
-   *   3. the wide cards (abilities in a 2 × 2 grid) at full size
-   *   4. the wide cards scaled down, to MIN_WIDE_SCALE at most
-   * Within one wave it only ever moves down this list, so cards don't jump
-   * between sizes as orders are given; a new wave or a window resize starts
-   * again from the top.
-   */
-  #fitBattlefield() {
-    const field = this.root.querySelector('.battlefield');
-    if (!field?.isConnected) return;
-    if (this.fit.combat !== this.combat) this.fit = { combat: this.combat, layout: null };
-
-    field.style.zoom = '1'; // measure at full size
-    if (window.innerWidth <= SINGLE_COLUMN_WIDTH) {
-      field.classList.remove('wide-cards');
-      return;
-    }
-
-    const dockHeight = this.root.querySelector('.combat-dock')?.offsetHeight ?? 0;
-    const fieldTop = field.getBoundingClientRect().top + window.scrollY; // as if scrolled to the top
-    const room = window.innerHeight - fieldTop - dockHeight - BOTTOM_GAP;
-    /** The scale at which the rows would exactly fit, in the tall or wide layout. */
-    const scaleToFit = (wide) => {
-      field.classList.toggle('wide-cards', wide);
-      return room / field.offsetHeight;
-    };
-
-    const tallScale = scaleToFit(false);
-    const fitted = tallScale >= MIN_TALL_SCALE
-      ? { wide: false, scale: Math.min(1, tallScale) }
-      : { wide: true, scale: Math.max(MIN_WIDE_SCALE, Math.min(1, scaleToFit(true))) };
-
-    // Keep the earlier layout if it is further down the list than this one
-    const step = ({ wide, scale }) => (wide ? 2 : 1) - scale;
-    if (!this.fit.layout || step(fitted) > step(this.fit.layout)) this.fit.layout = fitted;
-    const { wide, scale } = this.fit.layout;
-    field.classList.toggle('wide-cards', wide);
-    field.style.zoom = String(scale);
   }
 
   get combat() {
@@ -123,30 +54,23 @@ export class CombatScreen extends Screen {
 
     return h('div', { class: ['combat-layout', this.animating && 'animating'] },
       h('div', { class: 'combat-main' },
-        // One line, so the battlefield starts as high as possible
         h('div', { class: 'combat-head' },
-          h('h1', {}, `${run.dungeon.icon} ${run.dungeon.name}`),
-          h('span', { class: 'muted' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : ''),
-          modifiers,
-          h('div', { class: 'header-actions' }, this.guideActions(), h('button', { class: 'ghost small retreat', onclick: () => this.#retreat(), disabled: this.animating }, '🏳️ Retreat'))),
-        // Both card rows, scaled together to fit the window (see #fitBattlefield).
-        // Row headings stay for screen readers; a divider separates the sides visually
-        h('div', { class: 'battlefield' },
-          h('h2', { class: 'visually-hidden' }, 'Enemies'),
-          h('div', { class: 'card-row enemy-row', onkeydown: (event) => this.#onArrow(event) }, combat.enemies.map((enemy) => this.#enemyCard(enemy))),
-          h('h2', { class: 'visually-hidden' }, 'Your party'),
-          h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero)))),
-        // Pinned to the bottom of the window, so orders can be given without scrolling
-        h('div', { class: 'combat-dock' },
-          this.#actionPanel(),
-          h('div', { class: 'dock-footer' },
-            this.#turnOrder(),
-            h('button', {
-              class: 'primary big execute',
-              'data-focus-key': 'execute',
-              disabled: !combat.isReadyToResolve() || this.animating,
-              onclick: () => this.#executeRound(),
-            }, this.animating ? 'Resolving…' : 'Execute Round ⏎'))),
+          h('div', {},
+            h('h1', {}, `${run.dungeon.icon} ${run.dungeon.name}`),
+            h('div', { class: 'muted' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : '', ' ', modifiers)),
+          h('div', { class: 'header-actions' }, this.guideActions(), h('button', { class: 'ghost', onclick: () => this.#retreat(), disabled: this.animating }, '🏳️ Retreat'))),
+        h('h2', { class: 'row-label' }, 'Enemies'),
+        h('div', { class: 'card-row enemy-row', onkeydown: (event) => this.#onArrow(event) }, combat.enemies.map((enemy) => this.#enemyCard(enemy))),
+        h('h2', { class: 'row-label' }, 'Your party'),
+        h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero))),
+        this.#actionPanel(),
+        this.#turnOrder(),
+        h('div', { class: 'row' }, h('button', {
+          class: 'primary big execute',
+          'data-focus-key': 'execute',
+          disabled: !combat.isReadyToResolve() || this.animating,
+          onclick: () => this.#executeRound(),
+        }, this.animating ? 'Resolving…' : 'Execute Round ⏎')),
         this.interlude ? this.#interludeOverlay() : null),
       h('aside', { class: 'combat-side' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()));
   }
