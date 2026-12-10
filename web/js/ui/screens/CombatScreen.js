@@ -52,27 +52,33 @@ export class CombatScreen extends Screen {
     const { run, combat } = this;
     const modifiers = run.modifiers.map((modifier) => h('span', { class: 'pill pill-info', title: modifier.description }, modifier.label));
 
+    // The battlefield (left) holds only the cards, so both rows fit without scrolling;
+    // orders and the log share the side column, which is pinned to the window's height.
     return h('div', { class: ['combat-layout', this.animating && 'animating'] },
       h('div', { class: 'combat-main' },
         h('div', { class: 'combat-head' },
-          h('div', {},
-            h('h1', {}, `${run.dungeon.icon} ${run.dungeon.name}`),
-            h('div', { class: 'muted' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : '', ' ', modifiers)),
+          h('h1', {}, h('span', { class: 'dungeon-icon', 'aria-hidden': 'true' }, run.dungeon.icon), h('span', { class: 'dungeon-name' }, run.dungeon.name)),
+          h('span', { class: 'muted combat-meta' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : '', ' ', modifiers),
           h('div', { class: 'header-actions' }, this.guideActions(), h('button', { class: 'ghost', onclick: () => this.#retreat(), disabled: this.animating }, '🏳️ Retreat'))),
-        h('h2', { class: 'row-label' }, 'Enemies'),
-        h('div', { class: 'card-row enemy-row', onkeydown: (event) => this.#onArrow(event) }, combat.enemies.map((enemy) => this.#enemyCard(enemy))),
-        h('h2', { class: 'row-label' }, 'Your party'),
-        h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero))),
-        this.#actionPanel(),
-        this.#turnOrder(),
-        h('div', { class: 'row' }, h('button', {
-          class: 'primary big execute',
-          'data-focus-key': 'execute',
-          disabled: !combat.isReadyToResolve() || this.animating,
-          onclick: () => this.#executeRound(),
-        }, this.animating ? 'Resolving…' : 'Execute Round ⏎')),
+        // Each row's label sits in the empty space to its left rather than on a line of its own
+        h('section', { class: 'battle-row' },
+          h('h2', { class: 'row-label' }, 'Enemies'),
+          h('div', { class: 'card-row enemy-row', onkeydown: (event) => this.#onArrow(event) }, combat.enemies.map((enemy) => this.#enemyCard(enemy)))),
+        h('section', { class: 'battle-row' },
+          h('h2', { class: 'row-label' }, 'Your party'),
+          h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero)))),
         this.interlude ? this.#interludeOverlay() : null),
-      h('aside', { class: 'combat-side' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()));
+      h('aside', { class: 'combat-side' },
+        h('div', { class: 'side-log' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()),
+        h('div', { class: 'side-orders' },
+          this.#actionPanel(),
+          this.#turnOrder(),
+          h('button', {
+            class: 'primary big execute',
+            'data-focus-key': 'execute',
+            disabled: !combat.isReadyToResolve() || this.animating,
+            onclick: () => this.#executeRound(),
+          }, this.animating ? 'Resolving…' : 'Execute Round ⏎'))));
   }
 
   // --- Cards -------------------------------------------------------------------
@@ -140,7 +146,7 @@ export class CombatScreen extends Screen {
 
     return h('div', { class: 'action-panel' },
       h('h2', {}, `${hero.portrait} ${hero.name}'s turn`),
-      h('div', { class: 'row' }, buttons),
+      h('div', { class: 'ability-list' }, buttons),
       h('p', { class: 'hint' }, hint, this.pending ? h('button', { class: 'link', onclick: () => this.#cancelTarget() }, ' Cancel (Esc)') : null));
   }
 
