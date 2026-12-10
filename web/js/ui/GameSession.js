@@ -58,12 +58,12 @@ export class GameSession {
 
   /**
    * The tutorial run: a ready-made balanced party (tank, damage, healer) in
-   * the first dungeon. The tank and healer are on trial, so the
+   * the first dungeon, cut down to one wave and the boss. The tank and healer are on trial, so the
    * usual party rules don't apply, as in the daily challenge.
    */
   startTutorial() {
     const { profile } = this.services.progression;
-    const { dungeonId, heroIds, modifier } = TUTORIAL_RUN;
+    const { dungeonId, heroIds, waves, modifier } = TUTORIAL_RUN;
     this.services.onboarding.startTutorialHints();
     // Next time, the Play screen starts from this party (the trial heroes drop out until unlocked)
     this.lastTeam = [...heroIds];
@@ -72,6 +72,7 @@ export class GameSession {
       kind: 'tutorial',
       dungeonId,
       heroIds: [...heroIds],
+      waves,
       modifier: structuredClone(modifier),
       heroPoints: Object.fromEntries(heroIds.map((id) => [id, structuredClone(profile.heroPoints(id))])),
       seed: Date.now() >>> 0,
@@ -190,8 +191,10 @@ export class GameSession {
 
   #buildRun(recipe) {
     const { library } = this.services;
-    const dungeon = library.get(recipe.dungeonId);
-    if (!dungeon) throw new Error('Dungeon missing');
+    const definition = library.get(recipe.dungeonId);
+    if (!definition) throw new Error('Dungeon missing');
+    // The tutorial plays only the first `waves` waves before the boss
+    const dungeon = recipe.waves ? { ...definition, waves: definition.waves.slice(0, recipe.waves) } : definition;
     const party = recipe.heroIds.map((id) => {
       const hero = library.instantiate(id);
       if (!hero) throw new Error('Hero missing');

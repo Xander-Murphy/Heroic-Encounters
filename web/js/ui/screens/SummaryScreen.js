@@ -1,6 +1,5 @@
 import { ContentSource } from '../../content/ContentLibrary.js';
 import { RunState } from '../../engine/DungeonRun.js';
-import { ACCOUNT_UNLOCKS } from '../../progression/Onboarding.js';
 import { h } from '../dom.js';
 import { Screen } from '../Screen.js';
 import { characterCard } from '../components/Card.js';
@@ -16,13 +15,14 @@ export class SummaryScreen extends Screen {
   static historyEnabled = false;
 
   enter() {
-    // The first win (usually the tutorial) is the moment to ask for an account: it opens the full menu
-    if (this.services.onboarding.shouldPromptAccountAfter(this.params.run)) {
-      setTimeout(() => {
-        if (this.app.current === this) {
-          this.app.promptAccount(`Create a free account to keep your progress safe and unlock ${ACCOUNT_UNLOCKS}: take on a new challenge every day, design your own heroes and dungeons, see every hero in the Armory, and share with friends.`,
-            { title: '🎉 You cleared your first dungeon!' });
-        }
+    // Finishing the tutorial (or a first win) is the moment to ask for an account: it opens the full menu
+    const prompt = this.services.onboarding.accountPromptAfter(this.params.run);
+    if (prompt) {
+      setTimeout(async () => {
+        if (this.app.current !== this) return;
+        const accepted = await this.app.promptAccount(prompt.message, { title: prompt.title });
+        // Declined: back to Home, where a bar keeps the offer open
+        if (!accepted && prompt.declineToHome && this.app.current === this) this.app.navigate('home');
       }, 600);
     }
   }

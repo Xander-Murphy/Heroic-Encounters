@@ -134,6 +134,7 @@ export class CombatScreen extends Screen {
       enemyName: enemy?.name ?? null,
       enemyUid: enemy?.uid ?? null,
       intent: enemy ? combat.actionFor(enemy).describe() : null,
+      bossFight: this.run.isBossWave,
     };
   }
 
@@ -302,7 +303,7 @@ export class CombatScreen extends Screen {
   #chooseAbility(ability) {
     const hero = this.selected;
     if (!hero?.canUse(ability) || this.animating) return;
-    this.#tutorialEvent({ type: 'abilityChosen', role: hero.role });
+    this.#tutorialEvent({ type: 'abilityChosen', role: hero.role, bossFight: this.run.isBossWave });
     const resolver = resolverFor(ability.target);
     if (!resolver.requiresChoice) {
       this.#queue(ability, resolver.resolve(hero, this.combat.battlefield));
@@ -410,11 +411,13 @@ export class CombatScreen extends Screen {
   #interludeOverlay() {
     const { run } = this;
     const next = run.waveIndex + 1 === run.dungeon.waves.length ? 'The boss awaits…' : `Wave ${run.waveIndex + 2} is next.`;
+    const tutorial = run.tags.tutorial ? this.services.onboarding.tutorialInterlude(this.services.library.get(run.dungeon.boss)?.name ?? 'the boss') : null;
     return h('div', { class: 'interlude', role: 'dialog', 'aria-label': 'Wave cleared' },
       h('div', { class: 'interlude-box' },
-        h('h2', {}, `${run.waveLabel.split(' of ')[0]} cleared!`),
+        h('h2', {}, tutorial?.title ?? `${run.waveLabel.split(' of ')[0]} cleared!`),
+        tutorial ? h('p', {}, tutorial.text) : null,
         h('p', {}, run.modifiers.some((modifier) => modifier.restPercent(1) === 0) ? 'No respite: your heroes press on without healing.' : `Survivors catch their breath and recover ${this.interlude.rest}% health.`),
-        h('p', { class: 'muted' }, next),
+        tutorial ? null : h('p', { class: 'muted' }, next),
         h('button', {
           class: 'primary big',
           autofocus: true,

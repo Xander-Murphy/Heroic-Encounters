@@ -71,6 +71,22 @@ describe('Onboarding', () => {
     assert.equal(onboarding.shouldPromptAccountAfter(won), false, 'already signed in');
   });
 
+  it('congratulates on finishing the tutorial and sends a "not now" back Home', () => {
+    const profile = new Profile();
+    const account = { user: null };
+    const onboarding = new OnboardingService({ profile, account });
+    profile.incrementStat('runsWon');
+    const tutorial = onboarding.accountPromptAfter({ state: RunState.WON, tags: { tutorial: true } });
+    assert.match(tutorial.title, /Tutorial complete/);
+    assert.match(tutorial.message, /more to discover/);
+    assert.equal(tutorial.declineToHome, true);
+    const firstWin = onboarding.accountPromptAfter({ state: RunState.WON, tags: {} });
+    assert.equal(firstWin.declineToHome, false, 'a first win of their own stays on the summary');
+    assert.equal(onboarding.accountPromptAfter({ state: RunState.LOST, tags: { tutorial: true } }), null, 'not after losing');
+    account.user = { id: 'u1', username: 'tester' };
+    assert.equal(onboarding.accountPromptAfter({ state: RunState.WON, tags: { tutorial: true } }), null, 'not when signed in');
+  });
+
   it('shows the tutorial pop-up once, but keeps offering the tutorial', () => {
     const { adapter, services } = setup();
     const emitted = [];
@@ -107,7 +123,7 @@ describe('Onboarding', () => {
     assert.deepEqual(restored.run.combat.enemies.map((enemy) => enemy.health), run.combat.enemies.map((enemy) => enemy.health));
   });
 
-  it('makes the tutorial\'s first wave a gentle warm-up, and only the first', () => {
+  it('is one gentle wave, then the dungeon\'s boss at full strength', () => {
     const { services } = setup();
     const session = new GameSession(services);
     const run = session.startTutorial();
@@ -118,9 +134,11 @@ describe('Onboarding', () => {
       assert.ok(enemy.attack < base.attack, `${enemy.name} hits softer`);
     }
     first.enemies.forEach((enemy) => { enemy.health = 0; });
-    const second = session.continueToNextWave();
-    assert.equal(run.waveIndex, 1);
-    assert.ok(second.enemies.every((enemy) => enemy.attack >= services.library.instantiate(enemy.contentId).attack));
+    assert.equal(run.waveLabel, 'Wave 1 of 1');
+    const boss = session.continueToNextWave();
+    assert.equal(run.isBossWave, true, 'straight to the boss after the first wave');
+    assert.deepEqual(boss.enemies.map((enemy) => enemy.contentId), [services.library.get(TUTORIAL_RUN.dungeonId).boss]);
+    assert.ok(boss.enemies.every((enemy) => enemy.attack >= services.library.instantiate(enemy.contentId).attack), 'not softened');
   });
 });
 
@@ -154,6 +172,13 @@ describe('Tutorial combat hints', () => {
     assert.equal(onboarding.combatHint(context({ choosingAbility: false, readyToResolve: true })).id, 'execute');
     onboarding.combatEvent({ type: 'roundExecuted' });
     assert.deepEqual(steps, ['intent', 'act-tank', 'target', 'execute']);
+
+    // The boss gets a hint of its own when it appears
+    const boss = onboarding.combatHint(context({ bossFight: true, enemyName: 'Kragmor the Ravenous', heroName: 'Koryne', heroRole: 'damage', choosingAbility: false }));
+    assert.equal(boss.id, 'boss');
+    assert.match(boss.text, /Kragmor the Ravenous is a boss/);
+    onboarding.combatEvent({ type: 'abilityChosen', role: 'damage', bossFight: true });
+    assert.ok(steps.includes('boss'));
   });
 
   it('starts over for each tutorial run', () => {

@@ -66,12 +66,16 @@ export class HomeScreen extends Screen {
     const { onboarding } = this.services;
     const run = this.app.session.run;
     if (onboarding.stage === 'account') {
-      return h('div', { class: 'callout tutorial-callout' },
-        h('span', {}, '🔓 ', h('b', {}, 'Unlock the full game.'), ` Create a free account to open ${ACCOUNT_UNLOCKS}, and keep your progress safe.`),
-        h('button', {
-          class: 'primary',
-          onclick: () => this.app.promptAccount(`Create a free account to unlock ${ACCOUNT_UNLOCKS}: take on a new challenge every day, design your own heroes and dungeons, see every hero in the Armory, and share with friends.`),
-        }, 'Create a free account'));
+      // Straight to the form (the pop-up already made the pitch); offline, the pop-up explains why not
+      const online = this.services.api.available;
+      return h('div', { class: 'callout tutorial-callout account-callout' },
+        h('span', {}, '🔓 ', h('b', {}, "There's more to discover."), ` Create a free account to unlock ${ACCOUNT_UNLOCKS}, and keep your progress safe.`),
+        h('div', { class: 'row-left' },
+          h('button', {
+            class: 'primary',
+            onclick: () => (online ? this.app.openSignIn('register') : this.app.promptAccount(`Create a free account to unlock ${ACCOUNT_UNLOCKS}.`)),
+          }, 'Create a free account'),
+          online ? h('button', { class: 'link', onclick: () => this.app.openSignIn('login') }, 'Sign in') : null));
     }
     if (!onboarding.offersTutorial || (run && !run.isOver && run.tags.tutorial)) return null;
     return h('div', { class: 'callout tutorial-callout' },

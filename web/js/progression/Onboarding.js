@@ -41,6 +41,8 @@ export const ACCOUNT_UNLOCKS = 'the Daily Challenge, Workshop, Armory, Community
 export const TUTORIAL_RUN = Object.freeze({
   dungeonId: 'core:emberdeep',
   heroIds: Object.freeze(['core:thorne', 'core:koryne', 'core:elara']),
+  // Short: the guided first wave, then straight to the dungeon's boss
+  waves: 1,
   // A gentle first wave while the hints walk the player through it (see RunModifier.js)
   modifier: Object.freeze({ id: 'tutorial', params: Object.freeze({ maxEnemies: 2, attackPercent: 60 }) }),
 });
@@ -63,8 +65,8 @@ const ROLE_TIPS = Object.freeze({
  * presses "Got it" when it is `dismissible`.
  *
  * The combat screen passes a context:
- *   { heroName, heroRole, choosingAbility, choosingTarget, friendlyTarget, readyToResolve, enemyName, intent }
- * and reports events: { type: 'abilityChosen', role } | { type: 'targetChosen' } | { type: 'roundExecuted' }.
+ *   { heroName, heroRole, choosingAbility, choosingTarget, friendlyTarget, readyToResolve, enemyName, intent, bossFight }
+ * and reports events: { type: 'abilityChosen', role, bossFight } | { type: 'targetChosen' } | { type: 'roundExecuted' }.
  * `anchor` names what the hint points at: 'intent' | 'abilities' | 'target' | 'execute'.
  */
 const roleHint = (role) => ({
@@ -77,6 +79,15 @@ const roleHint = (role) => ({
 });
 
 const COMBAT_HINTS = Object.freeze([
+  {
+    // First, so it shows as the boss appears (the first wave's hints are all done by then)
+    id: 'boss',
+    anchor: 'intent',
+    dismissible: true,
+    when: (context) => context.bossFight && Boolean(context.intent),
+    doneBy: (event) => event.type === 'abilityChosen' && event.bossFight,
+    text: (context) => `${context.enemyName} is a boss: much tougher than the last fight, and it gets fiercer as it loses health. Keep your tank taunting and your healer healing.`,
+  },
   {
     id: 'intent',
     anchor: 'intent',
@@ -159,9 +170,29 @@ export class OnboardingService {
     return this.hasAccount || !ACCOUNT_GOAL_CATEGORIES.has(category);
   }
 
-  /** True when a finished run was the player's first win and they have no account: time to ask for one. */
+  /** True when a finished run completed the tutorial, or was the player's first win, and they have no account: time to ask for one. */
   shouldPromptAccountAfter(run) {
-    return run?.state === RunState.WON && this.profile.stat('runsWon') === 1 && !this.hasAccount;
+    return run?.state === RunState.WON && !this.hasAccount && (Boolean(run.tags?.tutorial) || this.profile.stat('runsWon') === 1);
+  }
+
+  /**
+   * The account pop-up after such a run, as { title, message, declineToHome }, or null.
+   * After the tutorial, "Not now" goes to Home, where a bar keeps the offer open.
+   */
+  accountPromptAfter(run) {
+    if (!this.shouldPromptAccountAfter(run)) return null;
+    const perks = `take on a new challenge every day, design your own heroes and dungeons, see every hero in the Armory, and share with friends`;
+    return run.tags?.tutorial
+      ? {
+        title: '🎉 Tutorial complete!',
+        message: `Well fought! You beat the boss and finished the tutorial, and there's much more to discover. Create a free account to unlock ${ACCOUNT_UNLOCKS}: ${perks}.`,
+        declineToHome: true,
+      }
+      : {
+        title: '🎉 You cleared your first dungeon!',
+        message: `Create a free account to keep your progress safe and unlock ${ACCOUNT_UNLOCKS}: ${perks}.`,
+        declineToHome: false,
+      };
   }
 
   /** True while Home and Play should offer the tutorial (until the first win, with or without an account). */
@@ -188,6 +219,14 @@ export class OnboardingService {
   /** Something happened in the tutorial fight; finishes the hints it describes. */
   combatEvent(event) {
     COMBAT_HINTS.filter((hint) => !this.hintsDone.has(hint.id) && hint.doneBy(event)).forEach((hint) => this.#hintDone(hint.id));
+  }
+
+  /** The break after the tutorial's first wave: congratulations, then on to the boss. */
+  tutorialInterlude(bossName) {
+    return {
+      title: '🎉 You won your first fight!',
+      text: `Next comes the final challenge: ${bossName}, the boss of this dungeon.`,
+    };
   }
 
   /** "Got it" on a dismissible hint. */
