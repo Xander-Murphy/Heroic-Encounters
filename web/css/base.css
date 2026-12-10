@@ -12,6 +12,7 @@
   --gold: #e0b34a;
   --gold-strong: #f2c75c;
   --red: #c0453a;
+  --error-text: #f08a7e;
   --green: #5aa55a;
   --blue: #4f8fd0;
   --focus: #4db8ff;
@@ -32,6 +33,7 @@
     --text-muted: #6f6249;
     --gold: #a8791a;
     --gold-strong: #8a6210;
+    --error-text: #a3281e;
     --shadow: 0 4px 14px #5a462033;
     color-scheme: light;
   }

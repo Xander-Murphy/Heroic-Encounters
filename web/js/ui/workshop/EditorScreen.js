@@ -6,6 +6,7 @@ import { Modal } from '../components/Modal.js';
 import { openShareDialog } from '../components/ShareDialogs.js';
 import { attachTooltip } from '../components/Tooltip.js';
 import { describeError } from './errorText.js';
+import { focusFirstError, showFieldErrors } from './fieldErrors.js';
 
 /**
  * Shared skeleton for the hero, enemy and dungeon editors (Template Method).
@@ -44,6 +45,8 @@ export class EditorScreen extends Screen {
     }
     this.draft.author = profile.data.playerName || this.draft.author || '';
     this.pulseIssues = false;
+    this.showInlineErrors = false; // only after a save attempt, so a new blank form doesn't open full of errors
+    this.formRoot = null;
     this.previewRoot = h('div', { class: 'editor-preview-body' });
     this.savedSnapshot = null; // the draft as it was opened, to tell whether anything changed
   }
@@ -92,13 +95,28 @@ export class EditorScreen extends Screen {
     this.#renderPreview();
     // After the first preview, so fields it fills in (like a hero's role) don't count as edits
     this.savedSnapshot ??= JSON.stringify(this.draft);
+    this.formRoot = h('form', { class: 'editor-form', onsubmit: (event) => event.preventDefault(), novalidate: true },
+      h('p', { class: 'muted required-note' }, 'Fields marked ', h('span', { class: 'required-mark' }, '*'), ' are required.'),
+      this.renderForm());
+    this.#showInlineErrors();
     return [
       screenHeader(titles[this.mode], this.mode === 'remix' ? 'You\'re working on a copy — the original stays as it is.' : null,
         [...this.guideActions(), h('button', { onclick: () => this.app.navigate('workshop', { kind: this.constructor.kind }) }, '← Back to Workshop')]),
       h('div', { class: 'editor-layout' },
-        h('form', { class: 'editor-form', onsubmit: (event) => event.preventDefault(), novalidate: true }, this.renderForm()),
+        this.formRoot,
         h('aside', { class: 'editor-preview' }, this.previewRoot)),
     ];
+  }
+
+  /** Once a save has failed, keep each field's errors beside it, updating as the player fixes them. */
+  #showInlineErrors(errors = this.#errors()) {
+    if (!this.formRoot) return 0;
+    return showFieldErrors(this.formRoot, this.showInlineErrors ? errors : []);
+  }
+
+  #errors() {
+    const { valid, errors } = validateDefinition(this.draft);
+    return valid ? [] : errors;
   }
 
   /** Re-render the whole form (after structural changes like adding an ability). */
@@ -125,6 +143,7 @@ export class EditorScreen extends Screen {
     } catch {
       // The errors already explain what's wrong
     }
+    this.#showInlineErrors(valid ? [] : errors);
     replaceChildren(this.previewRoot,
       h('div', { class: 'preview-heading' }, h('h2', {}, 'Preview', this.help('preview')), this.#issueIndicator(valid ? [] : errors, warnings)),
       preview,
@@ -168,8 +187,17 @@ export class EditorScreen extends Screen {
     const result = library.save(this.draft, { source: ContentSource.CREATED });
     if (!result.ok) {
       this.pulseIssues = true;
+      this.showInlineErrors = true;
       this.#renderPreview();
-      this.app.toaster.error('Some fields need attention — see the ⚠️ next to Preview.');
+      const count = result.errors?.length ?? 0;
+      const problems = count === 1 ? 'There is 1 problem' : `There are ${count || 'some'} problems`;
+      if (focusFirstError(this.formRoot)) {
+        this.app.toaster.error(`${problems} to fix before saving — they're marked in red.`);
+      } else {
+        // Nothing on the form to point at, so open the list instead
+        this.previewRoot.querySelector('.issue-indicator')?.focus();
+        this.app.toaster.error(`${problems} to fix before saving — see the ⚠️ next to Preview.`);
+      }
       return;
     }
     progression.recordCreation(result.definition, { isNew });
