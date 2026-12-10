@@ -93,8 +93,12 @@ main:has(> .screen-combat) { max-width: 1680px; }
   .side-orders { order: -1; max-height: none; }
   .side-log { max-height: 440px; }
 }
-/* Too narrow for gutters beside three cards: back to plain flow, a title line then each label above its row */
-@media (max-width: 1180px) {
+/*
+ * Plain flow, as on main: a title line, then each label above its row. Used when the window is
+ * too narrow for gutters beside three cards, and when it is tall enough that the title and labels
+ * no longer need to share the cards' height.
+ */
+@media (max-width: 1180px), (min-height: 950px) {
   .combat-main { display: block; }
   .combat-head { display: flex; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; }
   .combat-head h1 { margin: 0; gap: 8px; }
@@ -107,21 +111,22 @@ main:has(> .screen-combat) { max-width: 1680px; }
   .battle-row:has(.team-row) .row-label { margin-bottom: 24px; } /* clear of the ACTING tag */
 }
 
-/* Shorter screens: compact battlefield cards so both rows fit. */
-@media (max-height: 1000px) and (min-width: 521px) {
+/*
+ * Window height decides how much of the battlefield is squeezed:
+ *   950px+    title line and labels back on top (above); full cards
+ *   840-949   full cards, title in the left gap
+ *   under 840 compact cards with shorter portraits (here), flatter still under 770
+ * and from ROOMY_QUERY in CombatScreen.js (1175px+) the orders go back under the cards too.
+ */
+@media (height < 840px) and (min-width: 521px) {
   .combat-main .tcg-card { flex-basis: 190px; width: 190px; min-height: 270px; padding: 10px 10px 24px; margin: 10px 6px 16px; font-size: 12px; }
-  .combat-main .tcg-portrait { width: 140px; height: 96px; }
-  .combat-main .tcg-portrait span { font-size: 48px; }
+  .combat-main .tcg-portrait { width: 140px; height: 76px; }
+  .combat-main .tcg-portrait span { font-size: 40px; }
   .combat-main .tcg-ribbon { font-size: 14px; }
   .combat-main .team-row { padding-top: 18px; }
 }
-/* Laptop-height windows: shorter portraits buy the last few pixels. */
-@media (max-height: 840px) and (min-width: 521px) {
-  .combat-main .tcg-portrait { height: 76px; }
-  .combat-main .tcg-portrait span { font-size: 40px; }
-}
 /* Very short windows (a laptop at 125% zoom): flatter portraits and a tighter text box. */
-@media (max-height: 740px) and (min-width: 521px) {
+@media (height < 770px) and (min-width: 521px) {
   .combat-main .tcg-portrait { height: 62px; }
   .combat-main .tcg-portrait span { font-size: 34px; }
   .combat-main .tcg-textbox { padding: 13px 6px 8px; }
@@ -133,3 +138,17 @@ main:has(> .screen-combat) { max-width: 1680px; }
 @media (max-width: 520px) {
   .team-row { padding-top: 34px; }
 }
+
+/* Roomy windows (set by CombatScreen from ROOMY_QUERY): main's original layout, the orders in a
+   panel under the cards and the side column all battle log */
+.roomy .action-panel { background: var(--card-background); border: 2px solid var(--border); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0; }
+.roomy .action-panel h2 { margin: 4px 0 8px; font-size: 1.3rem; }
+.roomy .ability-list { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.roomy .ability-list .ability-btn { width: auto; }
+.roomy .turn-order { margin: 6px 0; }
+.roomy .execute-row { display: flex; justify-content: center; }
+.roomy .execute { width: auto; min-width: 220px; margin: 2px 0 0; }
+/* The side column holds only the log here, so it grows with the log (as on main) instead of filling the window */
+.roomy .combat-side { height: auto; min-height: 0; max-height: calc(100dvh - 100px); }
+.roomy .side-log { flex: none; }
+.roomy .combat-side .combat-log { min-height: 160px; max-height: 52vh; }

@@ -12,6 +12,14 @@ import { SCHOOL_ICONS } from '../themes.js';
 import { COMBAT_GUIDE } from './screenGuides.js';
 
 /**
+ * Windows at least this tall (and not one column) have room for everything at full size,
+ * so the orders go back under the cards, as on a large screen they always were, and the side
+ * column holds only the battle log. Shorter windows keep the orders in the side column.
+ * combat.css stages the rest of the layout by height below this.
+ */
+const ROOMY_QUERY = '(min-height: 1175px) and (min-width: 901px)';
+
+/**
  * The fight. Turns clicks and key presses into Combat calls (the role the
  * original CombatController played) and animates each resolved action.
  * All rules live in the engine; this class only asks and draws.
@@ -39,6 +47,12 @@ export class CombatScreen extends Screen {
     const onKey = (event) => this.#onKey(event);
     document.addEventListener('keydown', onKey);
     this.disposers.push(() => document.removeEventListener('keydown', onKey));
+
+    // Move the orders when the window crosses the height where everything fits under the cards
+    this.roomyQuery = window.matchMedia(ROOMY_QUERY);
+    const onRoomyChange = () => this.refresh();
+    this.roomyQuery.addEventListener('change', onRoomyChange);
+    this.disposers.push(() => this.roomyQuery.removeEventListener('change', onRoomyChange));
   }
 
   get combat() {
@@ -52,9 +66,22 @@ export class CombatScreen extends Screen {
     const { run, combat } = this;
     const modifiers = run.modifiers.map((modifier) => h('span', { class: 'pill pill-info', title: modifier.description }, modifier.label));
 
-    // The battlefield (left) holds only the cards, so both rows fit without scrolling;
-    // orders and the log share the side column, which is pinned to the window's height.
-    return h('div', { class: ['combat-layout', this.animating && 'animating'] },
+    // Orders: the selected hero's actions, the turn order and Execute. In a roomy window they sit
+    // under the cards; otherwise the battlefield holds only the cards, so both rows fit without
+    // scrolling, and the orders share the side column (pinned to the window's height) with the log.
+    const roomy = this.roomyQuery?.matches ?? false;
+    const orders = [
+      this.#actionPanel(),
+      this.#turnOrder(),
+      h('div', { class: 'execute-row' }, h('button', {
+        class: 'primary big execute',
+        'data-focus-key': 'execute',
+        disabled: !combat.isReadyToResolve() || this.animating,
+        onclick: () => this.#executeRound(),
+      }, this.animating ? 'Resolving…' : 'Execute Round ⏎')),
+    ];
+
+    return h('div', { class: ['combat-layout', roomy && 'roomy', this.animating && 'animating'] },
       h('div', { class: 'combat-main' },
         h('div', { class: 'combat-head' },
           h('h1', {}, h('span', { class: 'dungeon-icon', 'aria-hidden': 'true' }, run.dungeon.icon), h('span', { class: 'dungeon-name' }, run.dungeon.name)),
@@ -67,18 +94,11 @@ export class CombatScreen extends Screen {
         h('section', { class: 'battle-row' },
           h('h2', { class: 'row-label' }, 'Your party'),
           h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero)))),
+        roomy ? orders : null,
         this.interlude ? this.#interludeOverlay() : null),
       h('aside', { class: 'combat-side' },
         h('div', { class: 'side-log' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()),
-        h('div', { class: 'side-orders' },
-          this.#actionPanel(),
-          this.#turnOrder(),
-          h('button', {
-            class: 'primary big execute',
-            'data-focus-key': 'execute',
-            disabled: !combat.isReadyToResolve() || this.animating,
-            onclick: () => this.#executeRound(),
-          }, this.animating ? 'Resolving…' : 'Execute Round ⏎'))));
+        roomy ? null : h('div', { class: 'side-orders' }, orders)));
   }
 
   // --- Cards -------------------------------------------------------------------
