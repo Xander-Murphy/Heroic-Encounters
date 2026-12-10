@@ -151,8 +151,23 @@ export class MemoryCommunityStore extends CommunityStore {
     return found ? { ...found } : null;
   }
 
+  async updateUserCredentials(id, changes) {
+    const user = this.users.get(id);
+    if (!user) return;
+    if (changes.passwordHash !== undefined) user.passwordHash = changes.passwordHash;
+    if (changes.recoveryHash !== undefined) user.recoveryHash = changes.recoveryHash;
+    this.#scheduleSave();
+  }
+
   async createSession(session) {
     this.sessions.set(session.tokenHash, { ...session });
+    this.#scheduleSave();
+  }
+
+  async deleteSessionsForUser(userId) {
+    for (const [tokenHash, session] of this.sessions) {
+      if (session.userId === userId) this.sessions.delete(tokenHash);
+    }
     this.#scheduleSave();
   }
 

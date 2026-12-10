@@ -54,12 +54,28 @@ export class AccountService {
     return this.state.lastSyncedAt;
   }
 
+  /** Create an account. Resolves to { user, recoveryCode }: the code is shown once, so the player must keep it. */
   async register(username, password) {
-    return this.#begin(await this.api.register(username, password));
+    const result = await this.api.register(username, password);
+    return { user: await this.#begin(result), recoveryCode: result.recoveryCode };
   }
 
   async login(username, password) {
     return this.#begin(await this.api.login(username, password));
+  }
+
+  /** Forgotten password: sign in with a new password using the recovery code. Resolves to { user, recoveryCode } (a new code). */
+  async resetPassword(username, recoveryCode, password) {
+    const result = await this.api.resetPassword(username, recoveryCode, password);
+    return { user: await this.#begin(result), recoveryCode: result.recoveryCode };
+  }
+
+  /** Make a new recovery code (the old one stops working). */
+  async newRecoveryCode(password) {
+    const { recoveryCode } = await this.api.newRecoveryCode(password);
+    this.state.user = { ...this.state.user, hasRecoveryCode: true };
+    this.store.save(this.state);
+    return recoveryCode;
   }
 
   /** Sign out. Progress already in this browser stays here. */

@@ -2,6 +2,7 @@ import { ContentSource, newContentId } from '../../content/ContentLibrary.js';
 import { validateDefinition } from '../../content/schema.js';
 import { h, replaceChildren } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
+import { Modal } from '../components/Modal.js';
 import { openShareDialog } from '../components/ShareDialogs.js';
 import { attachTooltip } from '../components/Tooltip.js';
 import { describeError } from './errorText.js';
@@ -44,6 +45,20 @@ export class EditorScreen extends Screen {
     this.draft.author = profile.data.playerName || this.draft.author || '';
     this.pulseIssues = false;
     this.previewRoot = h('div', { class: 'editor-preview-body' });
+    this.savedSnapshot = null; // the draft as it was opened, to tell whether anything changed
+  }
+
+  /** Whether the draft has changed since it was opened (or saved). */
+  hasUnsavedChanges() {
+    return this.savedSnapshot !== null && JSON.stringify(this.draft) !== this.savedSnapshot;
+  }
+
+  /** Called by the App before navigating away: unsaved changes need a yes first. */
+  confirmLeave() {
+    if (!this.hasUnsavedChanges()) return true;
+    const name = this.draft.name?.trim() || `this ${this.constructor.label}`;
+    return Modal.confirm('Leave without saving?', `Your changes to ${name} haven't been saved. If you leave now they will be lost.`,
+      { confirmLabel: 'Discard changes', cancelLabel: 'Keep editing', danger: true });
   }
 
   blankDraft() {
@@ -75,6 +90,8 @@ export class EditorScreen extends Screen {
     const { label } = this.constructor;
     const titles = { new: `New ${label}`, edit: `Edit ${this.draft.name || label}`, remix: `Remix ${label}` };
     this.#renderPreview();
+    // After the first preview, so fields it fills in (like a hero's role) don't count as edits
+    this.savedSnapshot ??= JSON.stringify(this.draft);
     return [
       screenHeader(titles[this.mode], this.mode === 'remix' ? 'You\'re working on a copy — the original stays as it is.' : null,
         [...this.guideActions(), h('button', { onclick: () => this.app.navigate('workshop', { kind: this.constructor.kind }) }, '← Back to Workshop')]),
@@ -156,6 +173,7 @@ export class EditorScreen extends Screen {
       return;
     }
     progression.recordCreation(result.definition, { isNew });
+    this.savedSnapshot = JSON.stringify(this.draft);
     this.app.toaster.show(`${result.definition.name} saved to your Workshop.`, { icon: '💾', tone: 'good' });
     this.app.navigate('workshop', { kind: this.constructor.kind });
     if (share) await openShareDialog(this.app, result.definition.id);

@@ -131,6 +131,40 @@ for (const kind of ['memory', 'sqlite', ...(mongoUri ? ['mongo'] : [])]) {
       assert.equal((await fetch(`${base}/api/auth/me`, { headers: authed(token) })).status, 200, 'other sessions stay signed in');
     });
 
+    it('resets a forgotten password with the recovery code, which then changes', async () => {
+      const created = await (await post('/api/auth/register', { username: 'LostPassword', password: 'first password' })).json();
+      assert.match(created.recoveryCode, /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/);
+      assert.equal(created.user.hasRecoveryCode, true);
+
+      const reset = (recoveryCode, password = 'second password') => post('/api/auth/reset', { username: 'lostpassword', recoveryCode, password });
+      assert.equal((await reset('AAAA-BBBB-CCCC-DDDD')).status, 401);
+      assert.equal((await post('/api/auth/reset', { username: 'nobody', recoveryCode: created.recoveryCode, password: 'second password' })).status, 401);
+      assert.equal((await reset(created.recoveryCode, 'short')).status, 400);
+
+      // Case, spaces and dashes don't matter
+      const typed = ` ${created.recoveryCode.toLowerCase().replaceAll('-', ' ')} `;
+      const done = await reset(typed);
+      assert.equal(done.status, 200);
+      const { token, recoveryCode } = await done.json();
+      assert.notEqual(recoveryCode, created.recoveryCode);
+
+      assert.equal((await fetch(`${base}/api/auth/me`, { headers: authed(created.token) })).status, 401, 'old sessions are signed out');
+      assert.equal((await fetch(`${base}/api/auth/me`, { headers: authed(token) })).status, 200);
+      assert.equal((await post('/api/auth/login', { username: 'LostPassword', password: 'first password' })).status, 401);
+      assert.equal((await post('/api/auth/login', { username: 'LostPassword', password: 'second password' })).status, 200);
+      assert.equal((await reset(created.recoveryCode, 'third password')).status, 401, 'a code works only once');
+    });
+
+    it('makes a new recovery code only with the password', async () => {
+      const { token, recoveryCode } = await (await post('/api/auth/register', { username: 'Rotator', password: 'password123' })).json();
+      const replace = (password) => fetch(`${base}/api/me/recovery-code`, { method: 'POST', headers: authed(token), body: JSON.stringify({ password }) });
+      assert.equal((await replace('wrong password')).status, 403);
+      const fresh = await (await replace('password123')).json();
+      assert.notEqual(fresh.recoveryCode, recoveryCode);
+      assert.equal((await post('/api/auth/reset', { username: 'Rotator', recoveryCode, password: 'new password' })).status, 401, 'the old code no longer works');
+      assert.equal((await post('/api/auth/reset', { username: 'Rotator', recoveryCode: fresh.recoveryCode, password: 'new password' })).status, 200);
+    });
+
     it('merges saves from two devices', async () => {
       const { token } = await (await post('/api/auth/register', { username: 'Syncer', password: 'password123' })).json();
       const put = (save) => fetch(`${base}/api/me/save`, { method: 'PUT', headers: authed(token), body: JSON.stringify({ save }) }).then((response) => response.json());

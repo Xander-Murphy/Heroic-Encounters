@@ -153,7 +153,8 @@ export class PlayScreen extends Screen {
     if (problem) return h('button', { class: 'primary big', disabled: true, title: problem }, problem);
     return h('button', {
       class: 'primary big',
-      onclick: () => {
+      onclick: async () => {
+        if (!await this.app.confirmReplaceRun()) return;
         this.app.session.startRun({ dungeonId: this.dungeonId, heroIds: this.team });
         this.app.navigate('combat');
       },

@@ -105,9 +105,14 @@ try {
 
   await step('Alice creates an account, which publishing needs', async () => {
     await alice.click('.nav-btn:has-text("Settings")');
+    await alice.click('.account-form .tab:has-text("Create account")');
+    assert.equal(await alice.getAttribute('input[name=password]', 'autocomplete'), 'new-password');
     await alice.fill('input[name=username]', 'Alice');
     await alice.fill('input[name=password]', 'alice-password');
-    await alice.click('button[value=register]');
+    await alice.click('.account-form button[type=submit]');
+    // The recovery code is shown once, then the account panel says who is signed in
+    assert.match((await alice.locator('.recovery-code-value').innerText()).trim(), /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/);
+    await alice.click('dialog button:has-text("I\'ve saved it")');
     await alice.waitForSelector('text=Signed in as');
     await alice.waitForSelector('.level-bar b:text("Alice")');
     await alice.click('.nav-btn:has-text("Workshop")');

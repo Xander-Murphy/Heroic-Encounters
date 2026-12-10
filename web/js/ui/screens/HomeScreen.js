@@ -12,18 +12,25 @@ export class HomeScreen extends Screen {
   render() {
     const { profile } = this.services;
     const run = this.app.session.run;
+    // A run in progress takes the place of the tagline and the Play button, so the page
+    // is no taller with it than without it (a separate banner pushed the panels down).
+    const active = run && !run.isOver;
     return [
-      run && !run.isOver ? h('div', { class: 'callout resume' },
-        h('span', {}, `Your party is still in ${run.dungeon.name} (${run.waveLabel}).`),
-        h('button', { class: 'primary', onclick: () => this.app.navigate('combat') }, 'Resume run')) : null,
       h('div', { class: 'hero-banner' },
         h('h1', { class: 'title' }, 'Heroic Encounters'),
-        h('p', { class: 'tagline' }, 'Build a party of three. Brave the dungeon. Share your legends.'),
+        active
+          ? h('p', { class: 'tagline resume-line' }, '⚔️ Your party is still in ', h('b', {}, run.dungeon.name), ` (${run.waveLabel}).`)
+          : h('p', { class: 'tagline' }, 'Build a party of three. Brave the dungeon. Share your legends.'),
         h('div', { class: 'row' },
-          h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, '⚔️ Play'),
+          active
+            ? [
+              h('button', { class: 'primary big', onclick: () => this.app.navigate('combat') }, '⚔️ Resume run'),
+              h('button', { class: 'danger', onclick: () => this.#abandon() }, '🏳️ Abandon run'),
+            ]
+            : h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, '⚔️ Play'),
           guideButton(HOME_GUIDE, '📖 How to play'))),
       h('div', { class: 'home-grid' },
-        h('div', { class: 'panel' }, h('h2', {}, 'Your journey', this.help('journey')), levelBar(profile), this.#records()),
+        h('div', { class: 'panel' }, h('h2', {}, 'Your journey', this.help('journey')), levelBar(profile, { prompt: this.#signInLinks() }), this.#records()),
         this.#dailyPanel(),
         h('div', { class: 'panel' }, h('h2', {}, 'Next goals', this.help('goals')), goalList(nextGoals(this.services))),
         h('div', { class: 'panel' },
@@ -34,6 +41,26 @@ export class HomeScreen extends Screen {
             h('button', { onclick: () => this.app.navigate('edit-dungeon') }, '🏰 Build a dungeon'),
             h('button', { onclick: () => this.app.navigate('community') }, '📥 Import from a friend')))),
     ];
+  }
+
+  /**
+   * Signed out (with the server reachable): "Sign in or create an account" where the
+   * player's name goes, so the prompt adds no height to the page. Otherwise null (the name).
+   */
+  #signInLinks() {
+    const { api, account } = this.services;
+    if (account.user || !api.available) return null;
+    return h('div', { class: 'level-signin' },
+      h('button', { class: 'link', onclick: () => this.app.openSignIn('login') }, 'Sign in'),
+      h('span', { class: 'muted' }, 'or'),
+      h('button', { class: 'link', onclick: () => this.app.openSignIn('register') }, 'create an account'));
+  }
+
+  async #abandon() {
+    if (!await this.app.abandonRun()) return;
+    this.app.toaster.show('Run abandoned.', { icon: '🏳️' });
+    this.focusAfterRefresh = '.hero-banner .primary';
+    this.refresh();
   }
 
   #records() {
@@ -67,7 +94,8 @@ export class HomeScreen extends Screen {
         : streak ? `Win today to extend your ${streak}-day streak! (+75 renown)` : 'Win to start a streak. (+75 renown)'),
       h('button', {
         class: won ? '' : 'primary',
-        onclick: () => {
+        onclick: async () => {
+          if (!await this.app.confirmReplaceRun()) return;
           this.app.session.startDaily();
           this.app.navigate('combat');
         },

@@ -32,7 +32,9 @@ export class CombatScreen extends Screen {
     this.log = new CombatLog({ entries: this.run.log });
 
     if (this.run.state === RunState.READY) this.#startEncounter();
+    else if (this.combat.heroesWon() && !this.run.isBossWave) this.#afterRound(); // restored on the "wave cleared" break
     else this.#selectNext();
+    this.focusAfterRefresh = this.#focusTarget();
 
     const onKey = (event) => this.#onKey(event);
     document.addEventListener('keydown', onKey);
@@ -58,13 +60,14 @@ export class CombatScreen extends Screen {
             h('div', { class: 'muted' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : '', ' ', modifiers)),
           h('div', { class: 'header-actions' }, this.guideActions(), h('button', { class: 'ghost', onclick: () => this.#retreat(), disabled: this.animating }, '🏳️ Retreat'))),
         h('h2', { class: 'row-label' }, 'Enemies'),
-        h('div', { class: 'card-row enemy-row' }, combat.enemies.map((enemy) => this.#enemyCard(enemy))),
+        h('div', { class: 'card-row enemy-row', onkeydown: (event) => this.#onArrow(event) }, combat.enemies.map((enemy) => this.#enemyCard(enemy))),
         h('h2', { class: 'row-label' }, 'Your party'),
-        h('div', { class: 'card-row team-row' }, combat.heroes.map((hero) => this.#heroCard(hero))),
+        h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero))),
         this.#actionPanel(),
         this.#turnOrder(),
         h('div', { class: 'row' }, h('button', {
           class: 'primary big execute',
+          'data-focus-key': 'execute',
           disabled: !combat.isReadyToResolve() || this.animating,
           onclick: () => this.#executeRound(),
         }, this.animating ? 'Resolving…' : 'Execute Round ⏎')),
@@ -117,6 +120,7 @@ export class CombatScreen extends Screen {
         disabled: !usable || this.animating,
         onclick: () => this.#chooseAbility(ability),
         'aria-keyshortcuts': String(index + 1),
+        'data-focus-key': `ability-${index}`,
       },
       h('span', { class: 'key' }, index + 1),
       h('span', {}, `${SCHOOL_ICONS[ability.school]} ${ability.name}`),
@@ -129,14 +133,15 @@ export class CombatScreen extends Screen {
       return button;
     });
 
+    const count = hero.allAbilities().length;
     const hint = this.pending
-      ? (isFriendlyTarget(this.pending.target) ? `Choose an ally for ${this.pending.name}.` : `Choose an enemy for ${this.pending.name}.`)
-      : 'Choose an action (keys 1–5). Hover for details.';
+      ? `Choose ${isFriendlyTarget(this.pending.target) ? 'an ally' : 'an enemy'} for ${this.pending.name}: click it, or use the arrow keys and Enter.`
+      : `Choose an action (keys 1–${count}). Hover or focus an action for details.`;
 
     return h('div', { class: 'action-panel' },
       h('h2', {}, `${hero.portrait} ${hero.name}'s turn`),
       h('div', { class: 'row' }, buttons),
-      h('p', { class: 'hint' }, hint, this.pending ? h('button', { class: 'link', onclick: () => { this.pending = null; this.refresh(); } }, ' Cancel (Esc)') : null));
+      h('p', { class: 'hint' }, hint, this.pending ? h('button', { class: 'link', onclick: () => this.#cancelTarget() }, ' Cancel (Esc)') : null));
   }
 
   #turnOrder() {
@@ -153,7 +158,34 @@ export class CombatScreen extends Screen {
     if (this.animating || !hero.canAct()) return;
     this.selected = hero;
     this.pending = null;
+    this.focusAfterRefresh = this.#focusTarget();
     this.refresh();
+  }
+
+  /**
+   * Where keyboard focus belongs now: the first card that can be targeted,
+   * else the selected hero's first usable action, else Execute.
+   */
+  #focusTarget() {
+    if (this.combat?.isOver()) return null;
+    const candidate = this.#candidates()[0];
+    if (candidate) return `.tcg-card[data-uid="${candidate.uid}"]`;
+    if (this.selected) {
+      const index = this.selected.allAbilities().findIndex((ability) => this.selected.canUse(ability));
+      if (index >= 0) return `[data-focus-key="ability-${index}"]`;
+    }
+    return this.combat?.isReadyToResolve() ? '[data-focus-key="execute"]' : '.team-row .tcg-card.clickable';
+  }
+
+  /** The arrow keys move between the cards that can be clicked in a row. */
+  #onArrow(event) {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step || !event.target.matches('.tcg-card')) return;
+    const cards = [...event.currentTarget.querySelectorAll('.tcg-card.clickable')];
+    const index = cards.indexOf(event.target);
+    if (index < 0 || cards.length < 2) return;
+    event.preventDefault();
+    cards[(index + step + cards.length) % cards.length].focus();
   }
 
   #selectNext() {
@@ -175,6 +207,7 @@ export class CombatScreen extends Screen {
       return;
     }
     this.pending = ability;
+    this.focusAfterRefresh = this.#focusTarget();
     this.refresh();
   }
 
@@ -186,6 +219,16 @@ export class CombatScreen extends Screen {
     const action = this.combat.replaceAction(this.selected, ability, targets);
     if (action) this.#selectNext();
     this.pending = null;
+    this.focusAfterRefresh = this.#focusTarget();
+    this.refresh();
+  }
+
+  /** Stop choosing a target and put focus back on the action that was being aimed. */
+  #cancelTarget() {
+    const ability = this.pending;
+    this.pending = null;
+    const index = this.selected?.allAbilities().indexOf(ability) ?? -1;
+    this.focusAfterRefresh = index >= 0 ? `[data-focus-key="ability-${index}"]` : null;
     this.refresh();
   }
 
@@ -195,8 +238,7 @@ export class CombatScreen extends Screen {
       event.preventDefault();
       this.#executeRound();
     } else if (event.key === 'Escape' && this.pending) {
-      this.pending = null;
-      this.refresh();
+      this.#cancelTarget();
     } else if (/^[1-9]$/.test(event.key) && this.selected) {
       const ability = this.selected.allAbilities()[Number(event.key) - 1];
       if (ability) this.#chooseAbility(ability);
@@ -213,6 +255,7 @@ export class CombatScreen extends Screen {
     this.pending = null;
     this.refresh();
 
+    this.app.session.recordOrders();
     combat.beginRound();
     let step;
     while ((step = combat.executeNextAction()) !== null) {
@@ -231,19 +274,22 @@ export class CombatScreen extends Screen {
     await this.app.animator.playResults(upkeep);
 
     this.animating = false;
+    if (!combat.isOver()) combat.planEnemyActions();
+    this.app.session.roundFinished();
     this.#afterRound();
   }
 
   #afterRound() {
     const { combat, run } = this;
     if (!combat.isOver()) {
-      combat.planEnemyActions();
       this.#selectNext();
+      this.focusAfterRefresh = this.#focusTarget();
       this.refresh();
       return;
     }
     if (combat.heroesWon() && !run.isBossWave) {
       this.interlude = { rest: Math.round((run.dungeon.restBetweenWaves ?? 0.25) * 100) };
+      this.focusAfterRefresh = '.interlude button';
       this.refresh();
       return;
     }
@@ -264,18 +310,17 @@ export class CombatScreen extends Screen {
           autofocus: true,
           onclick: () => {
             this.interlude = null;
-            run.finishEncounter();
-            this.#startEncounter();
+            this.app.session.continueToNextWave();
+            this.#selectNext();
             this.log.setEntries(run.log);
+            this.focusAfterRefresh = this.#focusTarget();
             this.refresh();
           },
         }, 'Continue ➜')));
   }
 
   #startEncounter() {
-    const combat = this.run.startEncounter();
-    this.services.progression.recordEncounter(combat.enemies);
-    combat.planEnemyActions();
+    this.app.session.startEncounter();
     this.#selectNext();
   }
 

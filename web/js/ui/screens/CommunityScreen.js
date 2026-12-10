@@ -30,6 +30,7 @@ export class CommunityScreen extends Screen {
     const { api } = this.services;
     return [
       screenHeader('Community', 'Play what other people made, and share what you make.', this.guideActions()),
+      this.app.signInPrompt('Sign in to share what you make: publish it here and get a short code anyone can type in.'),
       this.#importPanel(),
       h('h2', {}, 'Browse community creations', this.help('browse')),
       api.available ? this.#browser() : this.#offlineNote(),

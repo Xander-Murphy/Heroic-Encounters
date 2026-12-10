@@ -58,7 +58,7 @@ const fromRow = (row) => row && ({
 });
 
 const userFromRow = (row) => row && ({
-  id: row.id, username: row.username, usernameKey: row.username_key, passwordHash: row.password_hash, createdAt: row.created_at,
+  id: row.id, username: row.username, usernameKey: row.username_key, passwordHash: row.password_hash, recoveryHash: row.recovery_hash ?? null, createdAt: row.created_at,
 });
 
 /** Community data in one SQLite file, using Node's built-in node:sqlite (no npm install). */
@@ -78,6 +78,9 @@ export class SqliteCommunityStore extends CommunityStore {
     if (!columns.includes('owner_id')) this.db.exec('ALTER TABLE content ADD COLUMN owner_id TEXT');
     if (!columns.includes('updated_at')) this.db.exec('ALTER TABLE content ADD COLUMN updated_at TEXT');
     this.db.exec('CREATE INDEX IF NOT EXISTS content_owner ON content (owner_id)');
+    const userColumns = this.db.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
+    if (!userColumns.includes('recovery_hash')) this.db.exec('ALTER TABLE users ADD COLUMN recovery_hash TEXT');
+    this.db.exec('CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id)');
   }
 
   static async open({ filePath }) {
@@ -184,8 +187,8 @@ export class SqliteCommunityStore extends CommunityStore {
   }
 
   async createUser(user) {
-    const inserted = this.db.prepare('INSERT OR IGNORE INTO users (id, username, username_key, password_hash, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(user.id, user.username, user.usernameKey, user.passwordHash, user.createdAt);
+    const inserted = this.db.prepare('INSERT OR IGNORE INTO users (id, username, username_key, password_hash, recovery_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(user.id, user.username, user.usernameKey, user.passwordHash, user.recoveryHash ?? null, user.createdAt);
     return inserted.changes ? this.getUserById(user.id) : null;
   }
 
@@ -197,9 +200,18 @@ export class SqliteCommunityStore extends CommunityStore {
     return userFromRow(this.db.prepare('SELECT * FROM users WHERE id = ?').get(id)) ?? null;
   }
 
+  async updateUserCredentials(id, changes) {
+    if (changes.passwordHash !== undefined) this.db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(changes.passwordHash, id);
+    if (changes.recoveryHash !== undefined) this.db.prepare('UPDATE users SET recovery_hash = ? WHERE id = ?').run(changes.recoveryHash, id);
+  }
+
   async createSession(session) {
     this.db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
       .run(session.tokenHash, session.userId, session.createdAt, session.expiresAt);
+  }
+
+  async deleteSessionsForUser(userId) {
+    this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
   }
 
   async getSession(tokenHash) {
