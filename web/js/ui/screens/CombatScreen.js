@@ -39,6 +39,16 @@ export class CombatScreen extends Screen {
     const onKey = (event) => this.#onKey(event);
     document.addEventListener('keydown', onKey);
     this.disposers.push(() => document.removeEventListener('keydown', onKey));
+    const onResize = () => this.#placeHint();
+    window.addEventListener('resize', onResize);
+    this.disposers.push(() => window.removeEventListener('resize', onResize));
+  }
+
+  /** After every redraw, move the tutorial hint (if any) next to what it describes. */
+  refresh() {
+    const root = super.refresh();
+    requestAnimationFrame(() => this.#placeHint());
+    return root;
   }
 
   get combat() {
@@ -51,6 +61,9 @@ export class CombatScreen extends Screen {
     }
     const { run, combat } = this;
     const modifiers = run.modifiers.map((modifier) => h('span', { class: 'pill pill-info', title: modifier.description }, modifier.label));
+    const hint = this.#currentHint();
+    // The Execute hint sits in the page, just above the button, where the action panel would be
+    const inlineHint = hint?.anchor === 'execute';
 
     return h('div', { class: ['combat-layout', this.animating && 'animating'] },
       h('div', { class: 'combat-main' },
@@ -65,13 +78,15 @@ export class CombatScreen extends Screen {
         h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero))),
         this.#actionPanel(),
         this.#turnOrder(),
+        inlineHint ? this.#hintBubble(hint, { inline: true }) : null,
         h('div', { class: 'row' }, h('button', {
           class: 'primary big execute',
           'data-focus-key': 'execute',
           disabled: !combat.isReadyToResolve() || this.animating,
           onclick: () => this.#executeRound(),
         }, this.animating ? 'Resolving…' : 'Execute Round ⏎')),
-        this.interlude ? this.#interludeOverlay() : null),
+        this.interlude ? this.#interludeOverlay() : null,
+        hint && !inlineHint ? this.#hintBubble(hint) : null),
       h('aside', { class: 'combat-side' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()));
   }
 
@@ -103,12 +118,103 @@ export class CombatScreen extends Screen {
     });
   }
 
+  // --- Tutorial hints (which hint, and when it's done, is up to Onboarding.js) ---------
+
+  #hintContext() {
+    const { combat } = this;
+    const hero = this.selected;
+    const enemy = combat.enemies.find((candidate) => candidate.isAlive() && combat.actionFor(candidate));
+    return {
+      heroName: hero?.name ?? null,
+      heroRole: hero?.role ?? null,
+      choosingAbility: Boolean(hero && !this.pending),
+      choosingTarget: Boolean(this.pending),
+      friendlyTarget: Boolean(this.pending && isFriendlyTarget(this.pending.target)),
+      readyToResolve: !hero && combat.isReadyToResolve(),
+      enemyName: enemy?.name ?? null,
+      enemyUid: enemy?.uid ?? null,
+      intent: enemy ? combat.actionFor(enemy).describe() : null,
+    };
+  }
+
+  /** The hint to show now, with the selector of what it points at, or null. */
+  #currentHint() {
+    if (!this.run.tags.tutorial || this.animating || this.interlude || this.combat.isOver()) return null;
+    const context = this.#hintContext();
+    const hint = this.services.onboarding.combatHint(context);
+    if (!hint) return null;
+    const anchors = {
+      intent: [`.enemy-row .tcg-card[data-uid="${context.enemyUid}"]`, 'below'],
+      abilities: ['.action-panel .row', 'above'],
+      target: context.friendlyTarget ? ['.team-row .ally-target', 'above'] : ['.enemy-row .targetable', 'below'],
+      execute: ['.execute', 'above'],
+    };
+    const [selector, side] = anchors[hint.anchor];
+    return { ...hint, selector, side };
+  }
+
+  /** A floating hint (placed beside its anchor by #placeHint), or an `inline` one that sits in the page. */
+  #hintBubble(hint, { inline = false } = {}) {
+    return h('div', {
+      class: ['coach-hint', `coach-${hint.side}`, inline && 'coach-inline placed'],
+      role: 'status',
+      dataset: inline ? {} : { selector: hint.selector, side: hint.side },
+    },
+      h('p', {}, '🎓 ', hint.text),
+      hint.dismissible
+        ? h('button', {
+          class: 'link',
+          onclick: () => {
+            this.services.onboarding.dismissHint(hint.id);
+            this.focusAfterRefresh = this.#focusTarget();
+            this.refresh();
+          },
+        }, 'Got it')
+        : null);
+  }
+
+  /**
+   * Put the hint beside what it describes: above or below it as asked (the
+   * other side when there's no room), centred on it, and kept inside the fight area.
+   */
+  #placeHint() {
+    const bubble = this.root.querySelector('.coach-hint:not(.coach-inline)');
+    const container = this.root.querySelector('.combat-main');
+    if (!bubble || !container) return;
+    const anchor = this.root.querySelector(bubble.dataset.selector);
+    if (!anchor) {
+      bubble.hidden = true;
+      return;
+    }
+    bubble.hidden = false;
+    const box = container.getBoundingClientRect();
+    const target = anchor.getBoundingClientRect();
+    const gap = 12;
+    const above = target.top - box.top - bubble.offsetHeight - gap;
+    const below = target.bottom - box.top + gap;
+    const side = bubble.dataset.side === 'above' ? (above >= 0 ? 'above' : 'below') : 'below';
+    const left = Math.min(Math.max(target.left - box.left + target.width / 2 - bubble.offsetWidth / 2, 0), Math.max(0, box.width - bubble.offsetWidth));
+    bubble.classList.toggle('coach-above', side === 'above');
+    bubble.classList.toggle('coach-below', side === 'below');
+    bubble.style.top = `${side === 'above' ? above : below}px`;
+    bubble.style.left = `${left}px`;
+    // The arrow points at the middle of the anchor, wherever the bubble ended up
+    bubble.style.setProperty('--arrow-left', `${Math.min(Math.max(target.left - box.left + target.width / 2 - left, 16), bubble.offsetWidth - 16)}px`);
+    bubble.classList.add('placed');
+  }
+
+  #tutorialEvent(event) {
+    if (this.run.tags.tutorial) this.services.onboarding.combatEvent(event);
+  }
+
   // --- Choosing actions ----------------------------------------------------------
 
   #actionPanel() {
     const hero = this.selected;
     if (this.combat.isOver()) return null;
     if (!hero) {
+      // The tutorial's Execute hint says the same thing, so the box would only repeat it
+      if (this.#currentHint()?.anchor === 'execute') return null;
       return h('div', { class: 'action-panel' }, h('p', { class: 'hint' },
         this.combat.isReadyToResolve() ? 'Everyone has orders. Press Execute Round (or Enter). Click a hero to change their action.' : 'Click a hero to give them orders.'));
     }
@@ -196,6 +302,7 @@ export class CombatScreen extends Screen {
   #chooseAbility(ability) {
     const hero = this.selected;
     if (!hero?.canUse(ability) || this.animating) return;
+    this.#tutorialEvent({ type: 'abilityChosen', role: hero.role });
     const resolver = resolverFor(ability.target);
     if (!resolver.requiresChoice) {
       this.#queue(ability, resolver.resolve(hero, this.combat.battlefield));
@@ -212,7 +319,9 @@ export class CombatScreen extends Screen {
   }
 
   #chooseTarget(target) {
-    if (this.pending) this.#queue(this.pending, [target]);
+    if (!this.pending) return;
+    this.#tutorialEvent({ type: 'targetChosen' });
+    this.#queue(this.pending, [target]);
   }
 
   #queue(ability, targets) {
@@ -250,6 +359,7 @@ export class CombatScreen extends Screen {
   async #executeRound() {
     const { combat, run } = this;
     if (this.animating || !combat.isReadyToResolve()) return;
+    this.#tutorialEvent({ type: 'roundExecuted' });
     this.animating = true;
     this.selected = null;
     this.pending = null;

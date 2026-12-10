@@ -59,5 +59,62 @@ describe('Onboarding', () => {
     const restored = new GameSession(services, { adapter });
     assert.equal(restored.restore(), true);
     assert.equal(restored.run.tags.tutorial, true);
+    assert.deepEqual(restored.run.combat.enemies.map((enemy) => enemy.health), run.combat.enemies.map((enemy) => enemy.health));
+  });
+
+  it('makes the tutorial\'s first wave a gentle warm-up, and only the first', () => {
+    const { services } = setup();
+    const session = new GameSession(services);
+    const run = session.startTutorial();
+    const first = session.startEncounter();
+    assert.ok(first.enemies.length <= TUTORIAL_RUN.modifier.params.maxEnemies);
+    for (const enemy of first.enemies) {
+      const base = services.library.instantiate(enemy.contentId);
+      assert.ok(enemy.attack < base.attack, `${enemy.name} hits softer`);
+    }
+    first.enemies.forEach((enemy) => { enemy.health = 0; });
+    const second = session.continueToNextWave();
+    assert.equal(run.waveIndex, 1);
+    assert.ok(second.enemies.every((enemy) => enemy.attack >= services.library.instantiate(enemy.contentId).attack));
+  });
+});
+
+describe('Tutorial combat hints', () => {
+  const context = (overrides = {}) => ({
+    heroName: 'Thorne', heroRole: 'tank', choosingAbility: true, choosingTarget: false, friendlyTarget: false,
+    readyToResolve: false, enemyName: 'Ashen Brute', intent: 'Brute Smash → Elara', ...overrides,
+  });
+
+  it('shows one hint at a time, each until the player does what it describes', () => {
+    const { services } = setup();
+    const { onboarding } = services;
+    const steps = [];
+    services.events.on('tutorial.step', ({ id }) => steps.push(id));
+    onboarding.startTutorialHints();
+
+    assert.equal(onboarding.combatHint(context()).id, 'intent');
+    onboarding.dismissHint('intent');
+    const act = onboarding.combatHint(context());
+    assert.equal(act.id, 'act-tank');
+    assert.match(act.text, /Pick an action for Thorne/);
+
+    onboarding.combatEvent({ type: 'abilityChosen', role: 'tank' });
+    assert.equal(onboarding.combatHint(context({ choosingAbility: false, choosingTarget: true })).id, 'target');
+    onboarding.combatEvent({ type: 'targetChosen' });
+
+    const healer = onboarding.combatHint(context({ heroName: 'Elara', heroRole: 'healer' }));
+    assert.equal(healer.id, 'act-healer');
+    assert.doesNotMatch(healer.text, /Pick an action/, 'only the first role hint says how to pick');
+
+    assert.equal(onboarding.combatHint(context({ choosingAbility: false, readyToResolve: true })).id, 'execute');
+    onboarding.combatEvent({ type: 'roundExecuted' });
+    assert.deepEqual(steps, ['intent', 'act-tank', 'target', 'execute']);
+  });
+
+  it('starts over for each tutorial run', () => {
+    const { services } = setup();
+    services.onboarding.dismissHint('intent');
+    new GameSession(services).startTutorial();
+    assert.equal(services.onboarding.combatHint(context()).id, 'intent');
   });
 });

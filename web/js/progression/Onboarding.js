@@ -21,7 +21,68 @@
 export const TUTORIAL_RUN = Object.freeze({
   dungeonId: 'core:emberdeep',
   heroIds: Object.freeze(['core:thorne', 'core:koryne', 'core:elara']),
+  // A gentle first wave while the hints walk the player through it (see RunModifier.js)
+  modifier: Object.freeze({ id: 'tutorial', params: Object.freeze({ maxEnemies: 2, attackPercent: 60 }) }),
 });
+
+/**
+ * What each role does, in a few words (the tutorial pop-up and the combat hints).
+ */
+export const ROLE_JOBS = Object.freeze({ tank: 'takes the hits', damage: 'defeats enemies', healer: 'keeps everyone standing' });
+
+const ROLE_TIPS = Object.freeze({
+  tank: 'A tank takes the hits: a taunt makes enemies attack the tank instead of the rest of the party.',
+  damage: 'A damage dealer defeats enemies: some actions hit one enemy hard, others hit every enemy at once.',
+  healer: 'A healer keeps everyone standing: heal whoever is hurt before they fall, or attack when nobody needs it.',
+});
+
+/**
+ * The tutorial's combat hints, shown one at a time next to the thing they
+ * describe. The first whose `when` holds and that isn't done yet is shown;
+ * each is done once the player does what it describes (`doneBy`), or
+ * presses "Got it" when it is `dismissible`.
+ *
+ * The combat screen passes a context:
+ *   { heroName, heroRole, choosingAbility, choosingTarget, friendlyTarget, readyToResolve, enemyName, intent }
+ * and reports events: { type: 'abilityChosen', role } | { type: 'targetChosen' } | { type: 'roundExecuted' }.
+ * `anchor` names what the hint points at: 'intent' | 'abilities' | 'target' | 'execute'.
+ */
+const roleHint = (role) => ({
+  id: `act-${role}`,
+  anchor: 'abilities',
+  when: (context) => context.choosingAbility && context.heroRole === role,
+  doneBy: (event) => event.type === 'abilityChosen' && event.role === role,
+  text: (context, done) => `${done.has('act-tank') || done.has('act-damage') || done.has('act-healer') ? '' : `Pick an action for ${context.heroName}. `}`
+    + `${context.heroName} is your ${role}. ${ROLE_TIPS[role]}`,
+});
+
+const COMBAT_HINTS = Object.freeze([
+  {
+    id: 'intent',
+    anchor: 'intent',
+    dismissible: true,
+    when: (context) => Boolean(context.intent),
+    doneBy: (event) => event.type === 'abilityChosen',
+    text: (context) => `Enemies show what they'll do next. This ${context.enemyName} intends: ${context.intent}. Plan around it!`,
+  },
+  roleHint('tank'),
+  roleHint('damage'),
+  roleHint('healer'),
+  {
+    id: 'target',
+    anchor: 'target',
+    when: (context) => context.choosingTarget,
+    doneBy: (event) => event.type === 'targetChosen',
+    text: (context) => `Now click ${context.friendlyTarget ? 'an ally' : 'an enemy'} to aim it. The glowing cards are the ones you can pick.`,
+  },
+  {
+    id: 'execute',
+    anchor: 'execute',
+    when: (context) => context.readyToResolve,
+    doneBy: (event) => event.type === 'roundExecuted',
+    text: () => 'Everyone has orders. Execute Round plays them out, fastest first. You can still click a hero to change their action.',
+  },
+]);
 
 const STAGES = Object.freeze([
   {
@@ -41,6 +102,7 @@ export class OnboardingService {
     this.profile = profile;
     this.save = save;
     this.events = events;
+    this.hintsDone = new Set(); // combat hints done in this tutorial run
   }
 
   /** The first stage the player hasn't completed. */
@@ -56,6 +118,33 @@ export class OnboardingService {
   /** True when the tutorial pop-up hasn't been shown yet (it appears once). */
   get shouldPromptTutorial() {
     return this.offersTutorial && !this.profile.data.tutorialPromptedAt;
+  }
+
+  /** Each tutorial run teaches from the start. */
+  startTutorialHints() {
+    this.hintsDone.clear();
+  }
+
+  /** The combat hint to show now, as { id, anchor, text, dismissible }, or null. */
+  combatHint(context) {
+    const hint = COMBAT_HINTS.find((candidate) => !this.hintsDone.has(candidate.id) && candidate.when(context));
+    return hint ? { id: hint.id, anchor: hint.anchor, text: hint.text(context, this.hintsDone), dismissible: Boolean(hint.dismissible) } : null;
+  }
+
+  /** Something happened in the tutorial fight; finishes the hints it describes. */
+  combatEvent(event) {
+    COMBAT_HINTS.filter((hint) => !this.hintsDone.has(hint.id) && hint.doneBy(event)).forEach((hint) => this.#hintDone(hint.id));
+  }
+
+  /** "Got it" on a dismissible hint. */
+  dismissHint(id) {
+    if (!this.hintsDone.has(id)) this.#hintDone(id);
+  }
+
+  #hintDone(id) {
+    this.hintsDone.add(id);
+    // Analytics: how far new players get through the tutorial
+    this.events?.emit('tutorial.step', { id });
   }
 
   /** The pop-up was answered: 'play' or 'explore'. */

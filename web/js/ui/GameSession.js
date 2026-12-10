@@ -63,7 +63,8 @@ export class GameSession {
    */
   startTutorial() {
     const { profile } = this.services.progression;
-    const { dungeonId, heroIds } = TUTORIAL_RUN;
+    const { dungeonId, heroIds, modifier } = TUTORIAL_RUN;
+    this.services.onboarding.startTutorialHints();
     // Next time, the Play screen starts from this party (the trial heroes drop out until unlocked)
     this.lastTeam = [...heroIds];
     this.lastDungeonId = dungeonId;
@@ -71,6 +72,7 @@ export class GameSession {
       kind: 'tutorial',
       dungeonId,
       heroIds: [...heroIds],
+      modifier: structuredClone(modifier),
       heroPoints: Object.fromEntries(heroIds.map((id) => [id, structuredClone(profile.heroPoints(id))])),
       seed: Date.now() >>> 0,
     });
@@ -201,7 +203,7 @@ export class GameSession {
       party,
       enemyFactory: library.enemyFactory,
       rng: new Random(recipe.seed),
-      modifiers: recipe.kind === 'daily' ? [createModifier(recipe.modifier)] : [],
+      modifiers: recipe.modifier ? [createModifier(recipe.modifier)] : [],
       tags: recipe.kind === 'daily' ? { daily: recipe.key } : recipe.kind === 'tutorial' ? { tutorial: true } : {},
     });
   }

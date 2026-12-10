@@ -14,7 +14,7 @@ import { daysBetween } from '../progression/dates.js';
  */
 export const TRACKED_EVENTS = Object.freeze([
   'session.start', 'run.started', 'run.finished', 'hero.unlocked', 'level.up',
-  'achievement.unlocked', 'content.created', 'content.shared', 'content.imported', 'tutorial.prompted',
+  'achievement.unlocked', 'content.created', 'content.shared', 'content.imported', 'tutorial.prompted', 'tutorial.step',
 ]);
 
 /** Base class for places analytics events can go. */

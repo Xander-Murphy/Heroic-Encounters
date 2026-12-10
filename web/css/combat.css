@@ -67,3 +67,24 @@
 @media (max-width: 520px) {
   .team-row { padding-top: 34px; }
 }
+
+/* ---------- Tutorial hints (placed beside what they describe by CombatScreen) ---------- */
+.coach-hint {
+  position: absolute; z-index: 40; width: min(300px, 100%); padding: 10px 14px; visibility: hidden;
+  background: var(--card-background); border: 2px solid var(--gold); border-radius: var(--radius); box-shadow: var(--shadow);
+  pointer-events: none; /* the cards under it stay clickable; only "Got it" takes clicks */
+}
+.coach-hint.placed { visibility: visible; animation: coach-in 0.25s ease-out; }
+.coach-hint p { margin: 0; font-size: 0.95rem; }
+.coach-hint button { pointer-events: auto; margin-top: 6px; padding: 0; font-weight: bold; }
+.coach-hint::after {
+  content: ''; position: absolute; left: var(--arrow-left, 50%); width: 14px; height: 14px; margin-left: -7px;
+  background: var(--card-background); border: 2px solid var(--gold); transform: rotate(45deg);
+}
+.coach-above::after { bottom: -9px; border-top: none; border-left: none; }
+.coach-below::after { top: -9px; border-bottom: none; border-right: none; }
+@keyframes coach-in { from { opacity: 0; transform: translateY(4px); } }
+[data-motion="reduced"] .coach-hint.placed { animation: none; }
+@media (prefers-reduced-motion: reduce) { [data-motion="system"] .coach-hint.placed { animation: none; } }
+/* In the page above Execute Round instead of floating, so it covers nothing */
+.coach-hint.coach-inline { position: relative; margin: 12px auto 14px; }

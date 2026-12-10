@@ -3,7 +3,7 @@ import { Screen } from '../Screen.js';
 import { guideButton } from '../components/Guide.js';
 import { goalList, levelBar, nextGoals } from '../components/widgets.js';
 import { ROLE_ICONS } from '../themes.js';
-import { TUTORIAL_RUN } from '../../progression/Onboarding.js';
+import { ROLE_JOBS, TUTORIAL_RUN } from '../../progression/Onboarding.js';
 import { Modal } from '../components/Modal.js';
 import { HOME_GUIDE } from './screenGuides.js';
 
@@ -14,9 +14,6 @@ import { HOME_GUIDE } from './screenGuides.js';
 export class HomeScreen extends Screen {
   static nav = 'home';
   static guide = HOME_GUIDE;
-
-  /** What each role does, in a few words, for the tutorial's party. */
-  static ROLE_JOBS = Object.freeze({ tank: 'takes the hits', damage: 'defeats enemies', healer: 'keeps everyone standing' });
 
   enter() {
     // After the page is on screen, so the pop-up opens over Home
@@ -86,7 +83,7 @@ export class HomeScreen extends Screen {
           return h('li', { class: 'tutorial-hero' },
             h('span', { class: 'mini-portrait', 'aria-hidden': 'true' }, hero.portrait),
             h('b', {}, hero.name),
-            h('small', { class: 'muted' }, `${ROLE_ICONS[hero.role] ?? ''} ${hero.role}: ${HomeScreen.ROLE_JOBS[hero.role] ?? ''}`));
+            h('small', { class: 'muted' }, `${ROLE_ICONS[hero.role] ?? ''} ${hero.role}: ${ROLE_JOBS[hero.role] ?? ''}`));
         })),
         h('p', { class: 'muted' }, `First stop: ${dungeon.icon} ${dungeon.name}. Rather look around first? You can start the tutorial from Home whenever you like.`)),
       actions: [
