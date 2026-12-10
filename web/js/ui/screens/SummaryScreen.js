@@ -50,9 +50,11 @@ export class SummaryScreen extends Screen {
           h('div', { class: 'card-row small-cards' }, run.party.map((hero) => characterCard(hero, { classes: 'small' }))),
           this.#communityActions(run))),
       h('div', { class: 'row' },
-        // After the tutorial's ready-made party, the next step is picking a party of their own
+        // After winning the tutorial, the next step is picking a party of their own; after losing it, another go
         run.tags.tutorial
-          ? h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, 'Choose your own party')
+          ? (run.state === RunState.WON
+            ? h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, 'Choose your own party')
+            : h('button', { class: 'primary big', onclick: () => { this.app.session.startTutorial(); this.app.navigate('combat'); } }, 'Try the tutorial again'))
           : [
             h('button', { class: 'primary big', onclick: () => this.#again(run) }, run.tags.daily ? 'Retry daily' : 'Run it again'),
             h('button', { class: 'big', onclick: () => this.app.navigate('play') }, 'Change party'),
@@ -91,7 +93,7 @@ export class SummaryScreen extends Screen {
       h('ul', { class: 'hero-xp-lines' }, report.heroXp.map((entry) => h('li', {},
         h('span', {}, entry.levelsGained ? h('b', { class: 'celebrate' }, `⬆️ ${entry.name} reached level ${entry.level}!`) : `${entry.name} · level ${entry.level}`),
         h('span', {}, h('b', {}, `+${entry.xp} XP`), ' ',
-          profile.unspentPoints(entry.id) > 0 ? trainButton(this.app, entry.id, () => this.refresh()) : null)))));
+          profile.unspentPoints(entry.id) > 0 && this.services.onboarding.canTrain ? trainButton(this.app, entry.id, () => this.refresh()) : null)))));
   }
 
   #communityActions(run) {

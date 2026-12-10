@@ -3,7 +3,8 @@ import { Modal } from './components/Modal.js';
 import { openImportDialog } from './components/ShareDialogs.js';
 import { Toaster } from './components/Toast.js';
 import { hideTooltip } from './components/Tooltip.js';
-import { ACCOUNT_UNLOCKS } from '../progression/Onboarding.js';
+import { ARMORY_INVITE, OPEN_WITH_ACCOUNT } from '../progression/Onboarding.js';
+import { coachBubble, placeCoachHint } from './components/CoachHint.js';
 import { h } from './dom.js';
 import { GameSession } from './GameSession.js';
 import { ArmoryScreen } from './screens/ArmoryScreen.js';
@@ -67,8 +68,10 @@ export class App {
     this.status = h('span', { class: 'server-status', title: 'Community server' });
     this.signInButton = h('button', { class: 'header-signin', hidden: true, 'aria-label': 'Sign in or create an account', onclick: () => this.openSignIn() },
       h('span', { 'aria-hidden': 'true' }, '🔑'), h('span', { class: 'signin-label' }, ' Sign in'));
-    root.replaceChildren(this.#buildHeader(), this.main);
+    this.header = this.#buildHeader();
+    root.replaceChildren(this.header, this.main);
     this.#updateMenu();
+    window.addEventListener('resize', () => placeCoachHint(this.header, this.header));
   }
 
   async start() {
@@ -124,10 +127,19 @@ export class App {
    */
   navigate(screenId, params = {}, options = {}) {
     if (!SCREENS[screenId]) throw new Error(`Unknown screen: ${screenId}`);
-    // Players without an account only get Home and Play (see Onboarding.js)
-    if (!this.services.onboarding.canOpen(screenId)) {
+    // Without an account only Home and Play open; some features also wait for a level (see Onboarding.js)
+    const lock = this.services.onboarding.lockFor(screenId);
+    if (lock?.type === 'account') {
       const label = NAV.find((item) => item.id === screenId)?.label;
       this.promptAccount(`${label ? `The ${label}` : 'This page'} opens up once you have a free account, along with the rest of the menu.`);
+      return this.#stay(options);
+    }
+    if (lock?.type === 'tutorial') {
+      this.showTutorialLock(lock);
+      return this.#stay(options);
+    }
+    if (lock) {
+      this.showLevelLock(lock);
       return this.#stay(options);
     }
     const verdict = this.current?.confirmLeave ? this.current.confirmLeave(screenId) : true;
@@ -152,6 +164,7 @@ export class App {
     }
     document.title = ScreenClass.title ? `${ScreenClass.title} · Heroic Encounters` : 'Heroic Encounters';
     window.scrollTo({ top: 0 });
+    this.#updateArmoryInvite();
 
     // Move focus into the new page (so screen readers announce it and Tab starts there),
     // or wherever the screen asked; not on the first page load, which starts at the top.
@@ -217,7 +230,9 @@ export class App {
 
   #buildHeader() {
     const nav = h('nav', { class: 'main-nav', 'aria-label': 'Main' }, NAV.map((item) => {
-      const button = h('button', { class: 'nav-btn', onclick: () => this.navigate(item.id) }, h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, item.icon), h('span', { class: 'nav-label' }, item.label));
+      const button = h('button', { class: 'nav-btn', dataset: { nav: item.id }, onclick: () => this.navigate(item.id) },
+        h('span', { class: 'nav-icon', 'aria-hidden': 'true' }, item.icon), h('span', { class: 'nav-label' }, item.label),
+        h('span', { class: 'nav-lock', 'aria-hidden': 'true', hidden: true }));
       this.navButtons.set(item.id, button);
       return button;
     }));
@@ -250,12 +265,76 @@ export class App {
     return Boolean(go);
   }
 
-  /** Show only the menu items this player can use; leave a screen they've lost access to (signed out). */
+  /** Explain a tutorial lock (from Onboarding.lockFor), with a way into the tutorial. */
+  async showTutorialLock({ name, icon }) {
+    const play = await new Modal({
+      title: `🔒 ${icon} ${name} opens after the tutorial`,
+      body: h('p', {}, `Win the tutorial run to open your ${name}: your level, records, achievements and heroes.`),
+      actions: [{ label: 'OK', value: false }, { label: '🎓 Go to the tutorial', value: true, primary: true }],
+    }).open();
+    if (play) this.navigate('play');
+  }
+
+  /** Explain a level lock (from Onboarding.lockFor/featureLock): which level, and how much renown to go. */
+  async showLevelLock({ name, icon, level, renownToGo }) {
+    const { profile } = this.services;
+    const play = await new Modal({
+      title: `🔒 ${icon} ${name} unlocks at level ${level}`,
+      body: h('div', {},
+        h('p', {}, `You're level ${profile.level}. Earn ${renownToGo} more renown to reach level ${level}.`),
+        h('p', { class: 'muted' }, 'Every run earns renown: for each enemy defeated, each wave cleared and each boss beaten, and more in harder dungeons.')),
+      actions: [{ label: 'OK', value: false }, { label: '⚔️ Play', value: true, primary: true }],
+    }).open();
+    if (play) this.navigate('play');
+  }
+
+  /**
+   * Show only the menu items this player can use, with a lock and the level on
+   * ones that are still to come; leave a screen they've lost access to (signed out).
+   */
   #updateMenu() {
     const { onboarding } = this.services;
-    for (const [id, button] of this.navButtons) button.hidden = !onboarding.inMenu(id);
+    for (const [id, button] of this.navButtons) {
+      button.hidden = !onboarding.inMenu(id);
+      const lock = onboarding.lockFor(id);
+      // Level and tutorial locks show in the menu; without an account the item is hidden instead
+      const shown = lock?.type === 'level' || lock?.type === 'tutorial' ? lock : null;
+      const until = shown?.type === 'level' ? `level ${shown.level}` : 'the tutorial is won';
+      const label = NAV.find((item) => item.id === id).label;
+      button.classList.toggle('locked', Boolean(shown));
+      button.querySelector('.nav-lock').hidden = !shown;
+      button.querySelector('.nav-lock').textContent = !shown ? '' : shown.type === 'level' ? `🔒 Lv ${shown.level}` : '🔒 Tutorial';
+      button.title = shown ? `${label} is locked until ${until}` : '';
+      button.setAttribute('aria-label', shown ? `${label}, locked until ${until}` : label);
+    }
     const currentId = Object.keys(SCREENS).find((id) => this.current instanceof SCREENS[id]);
     if (currentId && !onboarding.canOpen(currentId)) this.navigate('home', {}, { replace: true });
+    if (this.header) this.#updateArmoryInvite();
+  }
+
+  /**
+   * Once the Armory opens, a bubble under its menu button invites the player
+   * in for the training tour (see Onboarding.js), until they go or choose
+   * "Later". Not in the Armory itself, or mid-fight.
+   */
+  #updateArmoryInvite() {
+    this.header.querySelector('.armory-invite')?.remove();
+    const { onboarding } = this.services;
+    const busy = this.current instanceof ArmoryScreen || this.current instanceof CombatScreen;
+    if (!onboarding.showsArmoryInvite || busy || this.navButtons.get('armory').hidden) return;
+    this.header.append(coachBubble({
+      text: ARMORY_INVITE,
+      selector: '.nav-btn[data-nav="armory"]',
+      side: 'below',
+      classes: 'armory-invite',
+      buttons: [{ label: '🛖 Visit the Armory', onClick: () => this.navigate('armory') }],
+      dismissible: true,
+      dismissLabel: 'Later',
+    }, () => {
+      onboarding.hideArmoryInvite();
+      this.#updateArmoryInvite();
+    }));
+    requestAnimationFrame(() => placeCoachHint(this.header, this.header));
   }
 
   /** Go to the account form in Settings ('login' or 'register'), with the cursor in it. */
@@ -294,15 +373,39 @@ export class App {
     const { events } = this.services;
     events.on('achievement.unlocked', ({ name, icon }) => this.toaster.show(name, { icon, title: 'Achievement unlocked', tone: 'gold' }));
     events.on('hero.unlocked', ({ name }) => this.toaster.show(`${name} has joined your roster!`, { icon: '🎉', title: 'New hero', tone: 'gold', duration: 5000 }));
-    events.on('level.up', ({ level }) => this.toaster.show(`You reached level ${level}.`, { icon: '⭐', title: 'Level up', tone: 'gold' }));
+    events.on('level.up', ({ level }) => {
+      this.toaster.show(`You reached level ${level}.`, { icon: '⭐', title: 'Level up', tone: 'gold' });
+      // Features that open at this level (see Onboarding.js)
+      for (const feature of this.services.onboarding.featuresAtLevel(level)) {
+        this.toaster.show(`The ${feature.name} is open!`, { icon: feature.icon, title: 'Unlocked', tone: 'gold', duration: 5000 });
+      }
+      this.#updateMenu();
+    });
     events.on('account.changed', () => {
       const hadFullMenu = [...this.navButtons.values()].every((button) => !button.hidden);
       this.#updateMenu();
       this.#updateServerStatus();
       const hasFullMenu = [...this.navButtons.values()].every((button) => !button.hidden);
-      if (hasFullMenu && !hadFullMenu) this.toaster.show(`Now open: ${ACCOUNT_UNLOCKS}.`, { icon: '🔓', title: 'Unlocked', tone: 'gold', duration: 5000 });
+      if (hasFullMenu && !hadFullMenu) {
+        const upcoming = this.services.onboarding.upcomingFeatures();
+        // Grouped by level: "the Daily Challenge (level 3) and the Workshop and Community (level 5)"
+        const levels = [...new Set(upcoming.map((lock) => lock.level))];
+        const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+        const next = levels.length
+          ? ` Level up to unlock ${listOf(levels.map((level) => `the ${listOf(upcoming.filter((lock) => lock.level === level).map((lock) => lock.name))} (level ${level})`))}.`
+          : '';
+        const now = this.services.onboarding.requiresTutorial ? `Win the tutorial to open ${OPEN_WITH_ACCOUNT}.` : `Now open: ${OPEN_WITH_ACCOUNT}.`;
+        this.toaster.show(`${now}${next}`, { icon: '🔓', title: 'Unlocked', tone: 'gold', duration: 6000 });
+      }
+    });
+    // Winning the tutorial opens the screens waiting for it (see Onboarding.js)
+    events.on('run.finished', () => {
+      const wasLocked = this.navButtons.get('profile').classList.contains('locked');
+      this.#updateMenu();
+      if (wasLocked && !this.services.onboarding.lockFor('profile')) this.toaster.show('Your Profile is open!', { icon: '🏅', title: 'Unlocked', tone: 'gold', duration: 5000 });
     });
     events.on('account.synced', ({ changed }) => {
+      if (changed) this.#updateMenu(); // levels earned on another device
       // Progress from another device arrived; redraw, but never in the middle of a fight.
       if (changed && !(this.current instanceof CombatScreen)) this.refresh();
     });

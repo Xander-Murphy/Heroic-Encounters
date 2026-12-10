@@ -9,9 +9,9 @@ Your progress and everything you create or import is saved in your browser. Afte
 
 ## Playing
 
-**Tutorial:** on your first visit a pop-up offers the tutorial. It sends a ready-made party into Emberdeep Chasm: Koryne (damage) plus Thorne (tank) and Elara (healer) on trial. It's one gentle warm-up wave, with short hints that walk you through your first round (reading what enemies intend, giving each hero an action, aiming it, and executing the round), followed by the dungeon's boss. Choose **Explore first** to look around; **Play the tutorial** stays on Home (and Play) until you win a run, whether that's the tutorial or a run of your own.
+**Tutorial:** on your first visit a pop-up offers the tutorial. It sends a ready-made party into Emberdeep Chasm: Koryne (damage) plus Thorne (tank) and Elara (healer) on trial. It's one gentle warm-up wave, with short hints that walk you through your first round (reading what enemies intend, giving each hero an action, aiming it, and executing the round), followed by the dungeon's boss. Your first run is always the tutorial: choose **Look around first** to explore, then start it from Home or Play when you're ready. Until you win it, the Play screen leads into the tutorial (lose, and you can try again); after that you choose your own party and dungeon.
 
-**Account:** without an account the menu has just **Home** and **Play**. When you finish the tutorial (or win your first run) you're asked to create a free account; choose **Not now** and Home keeps a bar for it (a username and password, no email; it needs the community server, so not while offline). Once you're signed in the rest of the menu opens (Armory, Workshop, Community, Profile and Settings), along with the Daily Challenge on Home. You can sign in any time with the **🔑 Sign in** button at the top.
+**Account:** without an account the menu has just **Home** and **Play**. When you finish the tutorial (or win your first run) you're asked to create a free account; choose **Not now** and Home keeps a bar for it (a username and password, no email; it needs the community server, so not while offline). Once you're signed in the rest of the menu appears. Settings opens straight away and **Profile** once you've won the tutorial; the **Armory** (where you train heroes) unlocks at **level 2**, the **Daily Challenge** at **level 3**, and the **Workshop** and **Community** at **level 5**. Until then they're marked 🔒 with their level, and Home's Next goals shows how much renown is left. When the Armory opens, a bubble on the menu invites you in, and your first visit gives a quick tour of training a hero. You can sign in any time with the **🔑 Sign in** button at the top.
 
 1. **Play** → choose three heroes (click a card; click again to remove) and a dungeon.
 2. Each round, every hero gets one action. Click a hero (or it's selected for you), pick an ability, then click a target if asked. Enemy cards show what they **intend** to do.
@@ -24,13 +24,13 @@ Your progress and everything you create or import is saved in your browser. Afte
 
 ## Daily challenge
 
-With an account, Home shows today's challenge: a fixed dungeon, team and twist — the same for every player. Win it for bonus renown and keep your streak going day after day.
+With an account, from level 3, Home shows today's challenge: a fixed dungeon, team and twist — the same for every player. Win it for bonus renown and keep your streak going day after day.
 
 ## Progress
 
 Every run earns **renown**, even a loss. Levels unlock new heroes, and clearing a dungeon unlocks the next, harder one. Achievements, hero mastery and the enemy codex are on the **Profile** page.
 
-Heroes also level up on their own, up to level 10. Every hero in the party earns the run's renown as experience, and each level gives a **skill point**. Spend points in the **Armory** (or press **Train** on the Play screen or run summary when a hero has points waiting):
+Heroes also level up on their own, up to level 10. Every hero in the party earns the run's renown as experience, and each level gives a **skill point**. Spend points in the **Armory**, which opens at player level 2 (from then on, **Train** also shows on the Play screen and run summary when a hero has points waiting):
 
 | Stat | Per point | Most points |
 |---|---|---|

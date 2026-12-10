@@ -86,6 +86,7 @@ export function sanitizeProfile(raw) {
     },
     playDays: lastDays(Array.isArray(profile.playDays) ? profile.playDays.filter((key) => DATE_KEY_PATTERN.test(key ?? '')) : []),
     tutorialPromptedAt: timestamp(profile.tutorialPromptedAt),
+    armoryTourAt: timestamp(profile.armoryTourAt),
     seenHeroes: [...new Set(Array.isArray(profile.seenHeroes) ? profile.seenHeroes.filter((id) => ID_PATTERN.test(id ?? '')) : [])].slice(0, MAX_MAP_KEYS),
   };
 }
@@ -172,6 +173,7 @@ function mergeProfiles(a, b) {
     playDays: lastDays([...a.playDays, ...b.playDays]),
     seenHeroes: [...new Set([...a.seenHeroes, ...b.seenHeroes])],
     tutorialPromptedAt: Math.max(a.tutorialPromptedAt, b.tutorialPromptedAt),
+    armoryTourAt: Math.max(a.armoryTourAt, b.armoryTourAt),
   };
 }
 

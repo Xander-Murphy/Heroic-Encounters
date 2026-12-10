@@ -262,3 +262,9 @@ dialog.modal::backdrop { background: #000a; }
   .header-signin .signin-label { display: none; }
 }
 .nav-btn[hidden] { display: none; }
+/* A menu item waiting for a level (see Onboarding.js): dimmed, with "🔒 Lv N" */
+.nav-btn.locked { opacity: 0.6; }
+.nav-lock { font-size: 0.72rem; padding: 1px 5px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.nav-lock[hidden] { display: none; }
+/* Buttons in a tutorial bubble (see components/CoachHint.js) */
+.coach-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; }

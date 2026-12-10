@@ -2,11 +2,13 @@
  * Where a player is in their introduction to the game, and which screens
  * they can open, so a new player sees one clear path instead of everything:
  *
- *   tutorial  until the first win  Home and Play only; the tutorial is on offer
+ *   tutorial  until the first win  Home and Play only; the tutorial is the only run
  *   account   won, no account      Home and Play only; asked to create an account
  *   playing   signed in            every screen
  *
- * The Daily Challenge also needs an account.
+ * The Daily Challenge also needs an account. With an account, some features
+ * also wait for a player level (FEATURES below): they stay visible, marked
+ * with a lock and the level, so players can see what's coming.
  *
  * Players without an account only ever get Home and Play (plus the screens a
  * run passes through, and Settings, where the account form lives). Signing in
@@ -15,23 +17,47 @@
  * Stages are worked out from the profile and the account rather than stored:
  * a stage is done when its `isComplete` rule holds, much like the unlock rules
  * in UnlockPolicy.js. That keeps onboarding in step across devices for free.
- * The only thing stored is when the tutorial pop-up was shown
- * (`tutorialPromptedAt`), so it appears once, not on every visit.
+ * The only things stored are when the tutorial pop-up was shown
+ * (`tutorialPromptedAt`) and when the Armory tour ended (`armoryTourAt`), so
+ * each appears once, not on every visit.
+ *
+ * Once the Armory opens (level 2, with an account), a bubble on the menu
+ * invites the player in, and their first visit gives a short tour of hero
+ * upgrades (ARMORY_HINTS): earning skill points, and spending them.
  *
  * Screens ask questions (`stage`, `canOpen`, `inMenu`, ...) and never check
  * the rules themselves, so adding or reordering a stage touches only this file.
  */
 
 import { RunState } from '../engine/DungeonRun.js';
+import { renownForNextLevel } from './Profile.js';
 
 /** Screens a player without an account can open: the menu's Home and Play, the screens a run passes through, and Settings (for the account form). */
 const GUEST_SCREENS = Object.freeze(new Set(['home', 'play', 'combat', 'summary', 'settings']));
 /** Menu items a player without an account sees. */
 const GUEST_MENU = Object.freeze(new Set(['home', 'play']));
+/**
+ * Features that open at a player level, once the player has an account.
+ * `screens` are the App screens that belong to the feature; `goals` the
+ * achievement category that isn't suggested until it opens.
+ */
+export const FEATURES = Object.freeze({
+  armory: { name: 'Armory', icon: '🛖', level: 2, screens: ['armory'], goals: null },
+  daily: { name: 'Daily Challenge', icon: '📅', level: 3, screens: [], goals: 'daily' },
+  workshop: { name: 'Workshop', icon: '🛠️', level: 5, screens: ['workshop', 'edit-hero', 'edit-enemy', 'edit-dungeon'], goals: 'community' },
+  community: { name: 'Community', icon: '🌐', level: 5, screens: ['community'], goals: null },
+});
+const featureOfScreen = (screenId) => Object.keys(FEATURES).find((id) => FEATURES[id].screens.includes(screenId)) ?? null;
+/** Screens that also wait for the tutorial to be won (with an account), by App id. */
+const AFTER_TUTORIAL = Object.freeze({ profile: { name: 'Profile', icon: '🏅' } });
 /** Achievement categories that need an account (the daily challenge, and creating and sharing), so they aren't suggested as goals without one. */
 const ACCOUNT_GOAL_CATEGORIES = Object.freeze(new Set(['daily', 'community']));
 /** What an account unlocks, for prompts. */
-export const ACCOUNT_UNLOCKS = 'the Daily Challenge, Workshop, Armory, Community and Profile';
+export const ACCOUNT_UNLOCKS = 'your Profile, then the Armory at level 2, the Daily Challenge at level 3, and the Workshop and Community at level 5';
+/** What opens the moment the player signs in (the rest waits for levels). */
+export const OPEN_WITH_ACCOUNT = 'your Profile';
+/** The menu bubble once the Armory opens (see App.js). */
+export const ARMORY_INVITE = 'The Armory is open! Visit it to see how your heroes grow stronger.';
 
 /**
  * The tutorial run: one starting damage hero plus a tank and a healer on
@@ -131,6 +157,38 @@ const STAGES = Object.freeze([
   },
 ]);
 
+/**
+ * The Armory tour, in order; the first not yet done whose `when` holds is shown.
+ * `context` is { heroName, unspent, dialogOpen }; `doneBy` takes an event
+ * ({ type: 'statTrained' }). The last hint ends the tour.
+ */
+const ARMORY_HINTS = Object.freeze([
+  {
+    id: 'armory-train', // on the hero's Train button, until a point is spent (or the dialog's hint dismissed)
+    when: ({ dialogOpen }) => !dialogOpen,
+    doneBy: (event) => event.type === 'statTrained',
+    text: ({ heroName, unspent }) => (unspent
+      ? `Heroes earn experience (XP) from every run and a skill point each time they level up. ${heroName} has ${unspent === 1 ? 'a point' : `${unspent} points`} waiting: press Train to spend ${unspent === 1 ? 'it' : 'them'}.`
+      : `Heroes earn experience (XP) from every run and a skill point each time they level up. Press Train to see how ${heroName} can grow.`),
+  },
+  {
+    id: 'armory-stats', // in the training dialog
+    when: ({ dialogOpen }) => dialogOpen,
+    doneBy: (event) => event.type === 'statTrained',
+    dismissible: ({ unspent }) => !unspent,
+    text: ({ unspent }) => `Each point raises a stat: ❤️ Health to last longer, ⚔️ Attack to hit harder, 💨 Speed to act sooner, 🛡️ Defense to take less damage. ${unspent
+      ? 'Press a + button to spend one.'
+      : 'Once a point is waiting, press a + button to spend it.'} Resetting is free, so experiment!`,
+  },
+  {
+    id: 'armory-done', // back on the Armory
+    when: ({ dialogOpen }) => !dialogOpen,
+    doneBy: () => false,
+    dismissible: () => true,
+    text: () => 'Trained stats count in every run. As heroes level up, ⬆️ marks the ones with points to spend, here and when you pick your party.',
+  },
+]);
+
 export class OnboardingService {
   /** `save()` persists the profile (and schedules a cloud sync). `account` is the AccountService (or anything with `user`). */
   constructor({ profile, account = null, save = () => {}, events = null }) {
@@ -139,6 +197,8 @@ export class OnboardingService {
     this.save = save;
     this.events = events;
     this.hintsDone = new Set(); // combat hints done in this tutorial run
+    this.armoryTour = null; // hint ids done while the Armory tour runs, or null
+    this.armoryInviteHidden = false; // "Later" on the menu bubble, until the next visit to the game
   }
 
   /** The first stage the player hasn't completed. */
@@ -152,22 +212,63 @@ export class OnboardingService {
 
   /** Whether the player may open a screen (by its App id). */
   canOpen(screenId) {
-    return this.hasAccount || GUEST_SCREENS.has(screenId);
+    return this.lockFor(screenId) === null;
   }
 
-  /** Whether a menu item is shown (by its App id). */
+  /**
+   * Why a screen can't be opened, or null if it can: { type: 'account' },
+   * { type: 'tutorial', name, icon } or { type: 'level', feature, name, icon, level, renownToGo }.
+   */
+  lockFor(screenId) {
+    if (!this.hasAccount) return GUEST_SCREENS.has(screenId) ? null : { type: 'account' };
+    if (AFTER_TUTORIAL[screenId] && this.requiresTutorial) return { type: 'tutorial', ...AFTER_TUTORIAL[screenId] };
+    const feature = featureOfScreen(screenId);
+    return feature ? this.featureLock(feature) : null;
+  }
+
+  /** null when a feature (a key of FEATURES) is open, else the level lock: { type: 'level', feature, name, icon, level, renownToGo }. */
+  featureLock(feature) {
+    const { name, icon, level } = FEATURES[feature];
+    if (this.profile.level >= level) return null;
+    return { type: 'level', feature, name, icon, level, renownToGo: this.renownToLevel(level) };
+  }
+
+  /** Renown still needed to reach a level (0 once reached). */
+  renownToLevel(level) {
+    let needed = 0;
+    for (let step = 1; step < level; step += 1) needed += renownForNextLevel(step);
+    return Math.max(0, needed - this.profile.renown);
+  }
+
+  /** Features still waiting for a level (with an account), soonest first, as featureLock() describes them. */
+  upcomingFeatures() {
+    if (!this.hasAccount) return [];
+    return Object.keys(FEATURES).map((id) => this.featureLock(id)).filter(Boolean).sort((a, b) => a.level - b.level);
+  }
+
+  /** Features that open at exactly this level, as FEATURES entries (for the level-up toast). */
+  featuresAtLevel(level) {
+    return this.hasAccount ? Object.values(FEATURES).filter((feature) => feature.level === level) : [];
+  }
+
+  /** Whether a menu item is shown (by its App id). Level-locked items are shown, with their lock (see lockFor). */
   inMenu(screenId) {
     return this.hasAccount || GUEST_MENU.has(screenId);
   }
 
-  /** The Daily Challenge needs an account (it's hidden from new players). */
-  get canPlayDaily() {
+  /** The Daily Challenge is hidden without an account, and locked until its level. */
+  get showsDaily() {
     return this.hasAccount;
   }
 
-  /** Whether achievements in this category can be suggested as goals. */
+  get canPlayDaily() {
+    return this.hasAccount && !this.featureLock('daily');
+  }
+
+  /** Whether achievements in this category can be suggested as goals (not for features still locked). */
   canPursue(category) {
-    return this.hasAccount || !ACCOUNT_GOAL_CATEGORIES.has(category);
+    if (!this.hasAccount) return !ACCOUNT_GOAL_CATEGORIES.has(category);
+    return !Object.keys(FEATURES).some((id) => FEATURES[id].goals === category && this.featureLock(id));
   }
 
   /** True when a finished run completed the tutorial, or was the player's first win, and they have no account: time to ask for one. */
@@ -198,6 +299,11 @@ export class OnboardingService {
   /** True while Home and Play should offer the tutorial (until the first win, with or without an account). */
   get offersTutorial() {
     return this.profile.stat('runsWon') === 0;
+  }
+
+  /** New players play the tutorial before choosing their own party (until it's won, or any run was won before this rule). */
+  get requiresTutorial() {
+    return this.offersTutorial;
   }
 
   /** True when the tutorial pop-up hasn't been shown yet (it appears once). */
@@ -238,6 +344,72 @@ export class OnboardingService {
     this.hintsDone.add(id);
     // Analytics: how far new players get through the tutorial
     this.events?.emit('tutorial.step', { id });
+  }
+
+  /** The Armory is open and its tour hasn't run yet: the next visit starts it. */
+  get shouldTourArmory() {
+    return this.hasAccount && !this.featureLock('armory') && !this.profile.data.armoryTourAt;
+  }
+
+  /** Whether heroes can be trained (it's the Armory's job, so it opens with it). */
+  get canTrain() {
+    return this.canOpen('armory');
+  }
+
+  /** Show the menu bubble inviting the player to the Armory (until they visit it, or choose "Later"). */
+  get showsArmoryInvite() {
+    return this.shouldTourArmory && !this.armoryTourActive && !this.armoryInviteHidden;
+  }
+
+  hideArmoryInvite() {
+    this.armoryInviteHidden = true;
+    this.events?.emit('tutorial.step', { id: 'armory-invite-later' });
+  }
+
+  startArmoryTour() {
+    this.armoryTour = new Set();
+  }
+
+  get armoryTourActive() {
+    return this.armoryTour !== null;
+  }
+
+  /** The Armory hint to show now, as { id, text, dismissible }, or null. */
+  armoryHint(context) {
+    if (!this.armoryTour) return null;
+    const hint = ARMORY_HINTS.find((candidate) => !this.armoryTour.has(candidate.id) && candidate.when(context));
+    return hint ? { id: hint.id, text: hint.text(context), dismissible: Boolean(hint.dismissible?.(context)) } : null;
+  }
+
+  /** Something happened in the Armory ({ type: 'statTrained' }); finishes the hints it describes. */
+  armoryEvent(event) {
+    if (!this.armoryTour) return;
+    ARMORY_HINTS.filter((hint) => !this.armoryTour.has(hint.id) && hint.doneBy(event)).forEach((hint) => this.#armoryHintDone(hint.id));
+  }
+
+  /** "Got it" on an Armory hint. The last one ends the tour. */
+  dismissArmoryHint(id) {
+    if (this.armoryTour && !this.armoryTour.has(id)) this.#armoryHintDone(id);
+  }
+
+  /** Ends the tour for good (finished, or the player left the Armory). */
+  endArmoryTour() {
+    if (!this.armoryTour) return;
+    this.armoryTour = null;
+    if (this.profile.data.armoryTourAt) return;
+    this.profile.data.armoryTourAt = Date.now();
+    this.save();
+  }
+
+  #armoryHintDone(id) {
+    this.armoryTour.add(id);
+    this.events?.emit('tutorial.step', { id });
+    // A hint done out of order also finishes the ones before it (e.g. training straight from the card)
+    for (const hint of ARMORY_HINTS) {
+      if (hint.id === id) break;
+      this.armoryTour.add(hint.id);
+    }
+    if (ARMORY_HINTS.every((hint) => this.armoryTour.has(hint.id))) this.endArmoryTour();
   }
 
   /** The pop-up was answered: 'play' or 'explore'. */

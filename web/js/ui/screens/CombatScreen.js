@@ -3,6 +3,7 @@ import { scaleByAttack } from '../../engine/effects/AbilityEffect.js';
 import { resolverFor } from '../../engine/targeting.js';
 import { isFriendlyTarget, SCHOOL_LABELS } from '../../engine/types.js';
 import { h } from '../dom.js';
+import { coachBubble, placeCoachHint } from '../components/CoachHint.js';
 import { Screen } from '../Screen.js';
 import { abilityDetails, characterCard } from '../components/Card.js';
 import { CombatLog } from '../components/CombatLog.js';
@@ -156,52 +157,15 @@ export class CombatScreen extends Screen {
 
   /** A floating hint (placed beside its anchor by #placeHint), or an `inline` one that sits in the page. */
   #hintBubble(hint, { inline = false } = {}) {
-    return h('div', {
-      class: ['coach-hint', `coach-${hint.side}`, inline && 'coach-inline placed'],
-      role: 'status',
-      dataset: inline ? {} : { selector: hint.selector, side: hint.side },
-    },
-      h('p', {}, '🎓 ', hint.text),
-      hint.dismissible
-        ? h('button', {
-          class: 'link',
-          onclick: () => {
-            this.services.onboarding.dismissHint(hint.id);
-            this.focusAfterRefresh = this.#focusTarget();
-            this.refresh();
-          },
-        }, 'Got it')
-        : null);
+    return coachBubble({ ...hint, inline }, () => {
+      this.services.onboarding.dismissHint(hint.id);
+      this.focusAfterRefresh = this.#focusTarget();
+      this.refresh();
+    });
   }
 
-  /**
-   * Put the hint beside what it describes: above or below it as asked (the
-   * other side when there's no room), centred on it, and kept inside the fight area.
-   */
   #placeHint() {
-    const bubble = this.root.querySelector('.coach-hint:not(.coach-inline)');
-    const container = this.root.querySelector('.combat-main');
-    if (!bubble || !container) return;
-    const anchor = this.root.querySelector(bubble.dataset.selector);
-    if (!anchor) {
-      bubble.hidden = true;
-      return;
-    }
-    bubble.hidden = false;
-    const box = container.getBoundingClientRect();
-    const target = anchor.getBoundingClientRect();
-    const gap = 12;
-    const above = target.top - box.top - bubble.offsetHeight - gap;
-    const below = target.bottom - box.top + gap;
-    const side = bubble.dataset.side === 'above' ? (above >= 0 ? 'above' : 'below') : 'below';
-    const left = Math.min(Math.max(target.left - box.left + target.width / 2 - bubble.offsetWidth / 2, 0), Math.max(0, box.width - bubble.offsetWidth));
-    bubble.classList.toggle('coach-above', side === 'above');
-    bubble.classList.toggle('coach-below', side === 'below');
-    bubble.style.top = `${side === 'above' ? above : below}px`;
-    bubble.style.left = `${left}px`;
-    // The arrow points at the middle of the anchor, wherever the bubble ended up
-    bubble.style.setProperty('--arrow-left', `${Math.min(Math.max(target.left - box.left + target.width / 2 - left, 16), bubble.offsetWidth - 16)}px`);
-    bubble.classList.add('placed');
+    placeCoachHint(this.root, this.root.querySelector('.combat-main'));
   }
 
   #tutorialEvent(event) {

@@ -44,17 +44,40 @@ export class HomeScreen extends Screen {
       h('div', { class: 'home-grid' },
         h('div', { class: 'panel' }, h('h2', {}, 'Your journey', this.help('journey')), levelBar(profile, { prompt: this.#signInLinks() }), this.#records()),
         // The daily challenge needs an account (see Onboarding.js)
-        this.services.onboarding.canPlayDaily ? this.#dailyPanel() : null,
+        // Hidden without an account; with one, shown locked until its level (see Onboarding.js)
+        this.services.onboarding.showsDaily ? this.#dailyPanel() : null,
         h('div', { class: 'panel' }, h('h2', {}, 'Next goals', this.help('goals')), goalList(nextGoals(this.services))),
         // Creating and sharing need an account (the Workshop and Community are locked without one)
-        this.services.onboarding.hasAccount ? h('div', { class: 'panel' },
+        this.services.onboarding.hasAccount ? this.#createPanel() : null),
+    ];
+  }
+
+  /** Creating and sharing: hidden without an account, locked until the Workshop's level. */
+  #createPanel() {
+    return this.#withLock(this.services.onboarding.featureLock('workshop'), h('div', { class: 'panel' },
           h('h2', {}, 'Make it yours', this.help('create')),
           h('p', {}, 'Design heroes, monsters and whole dungeons, then send them to friends with a share string or community code.'),
           h('div', { class: 'row-left' },
             h('button', { onclick: () => this.app.navigate('edit-hero') }, '🦸 Create a hero'),
             h('button', { onclick: () => this.app.navigate('edit-dungeon') }, '🏰 Build a dungeon'),
-            h('button', { onclick: () => this.app.navigate('community') }, '📥 Import from a friend'))) : null),
-    ];
+            h('button', { onclick: () => this.app.navigate('community') }, '📥 Import from a friend'))));
+  }
+
+  /**
+   * Lock a panel the way locked hero cards look: its real content greyed out
+   * under a padlock and "Reach level N". Clicking it explains the lock. No lock → the panel as it is.
+   */
+  #withLock(lock, panel) {
+    if (!lock) return panel;
+    const content = h('div', { class: 'feature-locked-content', inert: '' }, ...panel.childNodes);
+    panel.classList.add('feature-locked');
+    panel.append(content, h('button', {
+      class: 'tcg-lock feature-lock',
+      title: `${lock.renownToGo} renown to go`,
+      'aria-label': `${lock.name}, locked until level ${lock.level}`,
+      onclick: () => this.app.showLevelLock(lock),
+    }, h('span', { 'aria-hidden': 'true' }, '🔒'), h('small', {}, `Reach level ${lock.level}`)));
+    return panel;
   }
 
   /**
@@ -79,7 +102,7 @@ export class HomeScreen extends Screen {
     }
     if (!onboarding.offersTutorial || (run && !run.isOver && run.tags.tutorial)) return null;
     return h('div', { class: 'callout tutorial-callout' },
-      h('span', {}, '🎓 ', h('b', {}, 'New here?'), ' Play the tutorial: a ready-made party of a tank, a damage dealer and a healer takes on the first dungeon.'),
+      h('span', {}, '🎓 ', h('b', {}, 'New here?'), ' Your adventure starts with the tutorial: a ready-made party of a tank, a damage dealer and a healer takes on the first dungeon.'),
       h('button', { class: 'primary', onclick: () => this.#startTutorial() }, 'Play the tutorial'));
   }
 
@@ -101,9 +124,9 @@ export class HomeScreen extends Screen {
             h('b', {}, hero.name),
             h('small', { class: 'muted' }, `${ROLE_ICONS[hero.role] ?? ''} ${hero.role}: ${ROLE_JOBS[hero.role] ?? ''}`));
         })),
-        h('p', { class: 'muted' }, `First stop: ${dungeon.icon} ${dungeon.name}. Rather look around first? You can start the tutorial from Home whenever you like.`)),
+        h('p', { class: 'muted' }, `First stop: ${dungeon.icon} ${dungeon.name}. Your first run is the tutorial; rather look around first? Start it from Home or Play whenever you're ready.`)),
       actions: [
-        { label: 'Explore first', value: 'explore' },
+        { label: 'Look around first', value: 'explore' },
         { label: '⚔️ Play the tutorial', value: 'play', primary: true },
       ],
     }).open();
@@ -153,7 +176,8 @@ export class HomeScreen extends Screen {
     const won = profile.hasWonDaily(daily.key);
     const streak = profile.currentStreak();
 
-    return h('div', { class: ['panel', 'daily-panel', won && 'done'] },
+    // Before its level, today's challenge shows greyed out under a lock
+    return this.#withLock(this.services.onboarding.featureLock('daily'), h('div', { class: ['panel', 'daily-panel', won && 'done'] },
       h('div', { class: 'daily-head' }, h('h2', {}, '📅 Daily Challenge', this.help('daily')), h('span', { class: 'muted' }, daily.key)),
       h('p', {}, h('b', {}, `${dungeon.icon} ${dungeon.name}`), ' with a fixed team — the same for every player today.'),
       h('div', { class: 'modifier' }, h('b', {}, modifier.label), ': ', modifier.description),
@@ -173,6 +197,6 @@ export class HomeScreen extends Screen {
           this.app.session.startDaily();
           this.app.navigate('combat');
         },
-      }, won ? 'Play again (bonus already claimed)' : 'Take the challenge'));
+      }, won ? 'Play again (bonus already claimed)' : 'Take the challenge')));
   }
 }

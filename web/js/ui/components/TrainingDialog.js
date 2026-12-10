@@ -13,13 +13,13 @@ export function heroLevelLine(profile, heroId) {
 }
 
 /** "Train" button that says how many points are waiting. */
-export function trainButton(app, heroId, onChange) {
+export function trainButton(app, heroId, onChange, dialogOptions = {}) {
   const unspent = app.services.profile.unspentPoints(heroId);
   return h('button', {
     class: ['small', unspent > 0 && 'primary'],
     onclick: (event) => {
       event.stopPropagation(); // the button can sit inside a clickable card
-      openTrainingDialog(app, heroId).then(onChange);
+      openTrainingDialog(app, heroId, dialogOptions).then(onChange);
     },
   }, unspent > 0 ? `⬆️ Train (${unspent})` : 'Train');
 }
@@ -27,8 +27,13 @@ export function trainButton(app, heroId, onChange) {
 /**
  * Spend a hero's skill points. Each click spends a point at once and saves;
  * "Reset" gives every point back for free.
+ *
+ * Options, for the Armory tour: `hint({ unspent, refresh })` returns an
+ * element shown above the stats (or null); `onOpen()` runs as the dialog
+ * opens; `onTrain()` after a point is spent.
  */
-export function openTrainingDialog(app, heroId) {
+export function openTrainingDialog(app, heroId, { hint = null, onOpen = null, onTrain = null } = {}) {
+  onOpen?.();
   const { library, profile, progression } = app.services;
   const base = library.instantiate(heroId);
   const baseValues = { health: base.maxHealth, attack: base.attack, speed: base.speed, defense: base.defense };
@@ -44,6 +49,7 @@ export function openTrainingDialog(app, heroId) {
       h('p', { class: unspent ? 'celebrate' : 'muted' }, unspent
         ? `${plural(unspent, 'skill point')} to spend.`
         : level > 1 ? 'All skill points spent. Each level gives one more.' : 'Heroes earn a skill point each time they level up. Play runs to earn experience.'),
+      hint?.({ unspent, refresh: render }) ?? null,
       h('ul', { class: 'training-stats' }, TRAINABLE_STATS.map((stat) => {
         const spent = points[stat.id] ?? 0;
         const total = baseValues[stat.id] + (bonus[stat.id] ?? 0);
@@ -56,7 +62,7 @@ export function openTrainingDialog(app, heroId) {
             class: 'small',
             disabled: !canTrain(points, level, stat.id),
             'aria-label': `Spend a point on ${stat.label} (+${stat.perPoint})`,
-            onclick: () => { progression.trainStat(heroId, stat.id); render(); },
+            onclick: () => { progression.trainStat(heroId, stat.id); onTrain?.(); render(); },
           }, `+${stat.perPoint}`));
       })),
       h('button', {

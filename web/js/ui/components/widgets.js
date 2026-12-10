@@ -54,6 +54,22 @@ export function nextGoals(services, limit = 3) {
     });
   }
 
+  // The next feature waiting for a level (see Onboarding.js) comes first
+  const feature = onboarding.upcomingFeatures()[0];
+  if (feature) {
+    // Shown like the hero unlock below: progress through the current level
+    const { level, intoLevel, needed } = profile.levelInfo;
+    const levelsToGo = feature.level - level;
+    goals.push({
+      icon: feature.icon,
+      title: `Unlock the ${feature.name}`,
+      text: levelsToGo === 1 ? `Reach level ${feature.level}` : `Reach level ${feature.level} (${levelsToGo} levels to go)`,
+      current: levelsToGo === 1 ? intoLevel : 0,
+      target: needed,
+      weight: 3,
+    });
+  }
+
   for (const achievement of ACHIEVEMENTS) {
     if (profile.hasAchievement(achievement.id) || !onboarding.canPursue(achievement.category)) continue;
     const progress = achievement.progress(profile, context);

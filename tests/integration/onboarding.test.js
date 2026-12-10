@@ -6,7 +6,7 @@ import { MemoryStorageAdapter } from '../../web/js/persistence/storage.js';
 import { RunState } from '../../web/js/engine/DungeonRun.js';
 import { OnboardingService, TUTORIAL_RUN } from '../../web/js/progression/Onboarding.js';
 import { ACHIEVEMENTS } from '../../web/js/progression/achievements.js';
-import { Profile } from '../../web/js/progression/Profile.js';
+import { Profile, renownForNextLevel } from '../../web/js/progression/Profile.js';
 import { nextGoals } from '../../web/js/ui/components/widgets.js';
 import { createServices } from '../../web/js/services.js';
 import { GameSession } from '../../web/js/ui/GameSession.js';
@@ -19,18 +19,21 @@ const setup = () => {
 };
 
 describe('Onboarding', () => {
-  it('offers the tutorial until the player wins a run', () => {
+  it('makes the tutorial the first run, until the player wins it', () => {
     const { services } = setup();
     assert.equal(services.onboarding.offersTutorial, true);
+    assert.equal(services.onboarding.requiresTutorial, true, 'the first run is the tutorial');
     services.profile.incrementStat('runsFinished');
     assert.equal(services.onboarding.offersTutorial, true, 'a loss is not enough');
+    assert.equal(services.onboarding.requiresTutorial, true, 'losing it means another go');
     services.profile.incrementStat('runsWon');
     assert.equal(services.onboarding.offersTutorial, false);
+    assert.equal(services.onboarding.requiresTutorial, false, 'then any party and dungeon');
     assert.equal(services.onboarding.shouldPromptTutorial, false);
     assert.equal(services.onboarding.stage, 'account', 'next: create an account');
   });
 
-  it('gives players without an account only Home and Play, and everything once signed in', () => {
+  it('gives players without an account only Home and Play, and the full menu once signed in', () => {
     const profile = new Profile();
     const account = { user: null };
     const onboarding = new OnboardingService({ profile, account });
@@ -39,21 +42,56 @@ describe('Onboarding', () => {
     for (const id of ['workshop', 'edit-hero', 'community', 'armory', 'profile']) assert.equal(onboarding.canOpen(id), false, id);
 
     account.user = { id: 'u1', username: 'tester' };
-    assert.ok(['armory', 'workshop', 'community', 'profile', 'settings'].every((id) => onboarding.inMenu(id) && onboarding.canOpen(id)));
+    assert.ok(['armory', 'workshop', 'community', 'profile', 'settings'].every((id) => onboarding.inMenu(id)), 'every item is in the menu');
+    assert.ok(onboarding.canOpen('settings'));
+    assert.deepEqual(onboarding.lockFor('profile'), { type: 'tutorial', name: 'Profile', icon: '🏅' }, 'Profile waits for the tutorial');
     assert.equal(onboarding.stage, 'tutorial', 'signed in, still offered the tutorial before the first win');
     profile.incrementStat('runsWon');
+    assert.equal(onboarding.canOpen('profile'), true);
     assert.equal(onboarding.stage, 'playing');
   });
 
-  it('keeps the daily challenge, and daily and community goals, for players with an account', () => {
+  it('locks the Armory until level 2, the Daily Challenge until 3, and the Workshop and Community until 5', () => {
+    const profile = new Profile();
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } } });
+    const levelUpTo = (level) => { while (profile.level < level) profile.addRenown(10); };
+
+    assert.equal(onboarding.canOpen('armory'), false);
+    assert.equal(onboarding.canTrain, false, 'training is the Armory\'s');
+    assert.equal(onboarding.canPlayDaily, false);
+    assert.equal(onboarding.showsDaily, true, 'shown, but locked');
+    const workshop = onboarding.lockFor('edit-dungeon');
+    assert.deepEqual([workshop.type, workshop.name, workshop.level], ['level', 'Workshop', 5], 'the editors belong to the Workshop');
+    assert.equal(workshop.renownToGo, renownForNextLevel(1) + renownForNextLevel(2) + renownForNextLevel(3) + renownForNextLevel(4));
+    assert.deepEqual(onboarding.upcomingFeatures().map((lock) => lock.name), ['Armory', 'Daily Challenge', 'Workshop', 'Community']);
+
+    levelUpTo(2);
+    assert.equal(onboarding.canOpen('armory'), true);
+    assert.equal(onboarding.canTrain, true);
+
+    levelUpTo(3);
+    assert.equal(onboarding.canPlayDaily, true);
+    assert.equal(onboarding.canOpen('community'), false);
+    assert.deepEqual(onboarding.featuresAtLevel(5).map((feature) => feature.name), ['Workshop', 'Community']);
+    levelUpTo(5);
+    assert.ok(['workshop', 'edit-hero', 'community'].every((id) => onboarding.canOpen(id)));
+    assert.deepEqual(onboarding.upcomingFeatures(), []);
+  });
+
+  it('suggests goals only for what the player can do, and the next unlock first', () => {
     const { services } = setup();
     const categories = () => nextGoals(services, 100).map((goal) => ACHIEVEMENTS.find((achievement) => achievement.name === goal.title)?.category).filter(Boolean);
-    assert.equal(services.onboarding.canPlayDaily, false);
     assert.ok(!categories().some((category) => ['daily', 'community'].includes(category)), 'no daily or community goals without an account');
 
     services.account.state = { token: 't', user: { id: 'u1', username: 'tester' }, lastSyncedAt: null };
-    assert.equal(services.onboarding.canPlayDaily, true);
+    assert.equal(nextGoals(services)[0].title, 'Unlock the Armory');
+    while (services.profile.level < 2) services.profile.addRenown(10);
+    assert.equal(nextGoals(services)[0].title, 'Unlock the Daily Challenge');
+    assert.ok(!categories().includes('daily'), 'not before level 3');
+    while (services.profile.level < 3) services.profile.addRenown(10);
     assert.ok(categories().includes('daily'));
+    assert.equal(nextGoals(services)[0].title, 'Unlock the Workshop');
+    assert.ok(!categories().includes('community'), 'creating and sharing wait for level 5');
   });
 
   it('asks for an account after the first win only, and only without one', () => {
@@ -101,8 +139,9 @@ describe('Onboarding', () => {
   });
 
   it('keeps the pop-up seen on another device when saves merge', () => {
-    const merged = mergeSaves({ profile: { tutorialPromptedAt: 0 } }, { profile: { tutorialPromptedAt: 1234 } });
+    const merged = mergeSaves({ profile: { tutorialPromptedAt: 0, armoryTourAt: 99 } }, { profile: { tutorialPromptedAt: 1234, armoryTourAt: 0 } });
     assert.equal(merged.profile.tutorialPromptedAt, 1234);
+    assert.equal(merged.profile.armoryTourAt, 99, 'the Armory tour runs once across devices');
   });
 
   it('starts the tutorial with a balanced party, including heroes not unlocked yet', () => {
@@ -186,5 +225,61 @@ describe('Tutorial combat hints', () => {
     services.onboarding.dismissHint('intent');
     new GameSession(services).startTutorial();
     assert.equal(services.onboarding.combatHint(context()).id, 'intent');
+  });
+
+  it('invites the player to the Armory once it opens, and tours hero training there once', () => {
+    const profile = new Profile();
+    const account = { user: null };
+    const steps = [];
+    const onboarding = new OnboardingService({ profile, account, events: { emit: (name, { id }) => steps.push(id) } });
+    while (profile.level < 2) profile.addRenown(10);
+    assert.equal(onboarding.showsArmoryInvite, false, 'needs an account');
+    account.user = { id: 'u1', username: 'tester' };
+    assert.equal(onboarding.shouldTourArmory, true);
+    assert.equal(onboarding.showsArmoryInvite, true);
+    assert.equal(onboarding.armoryHint({ heroName: 'Koryne', unspent: 1, dialogOpen: false }), null, 'nothing until the tour starts');
+
+    onboarding.startArmoryTour();
+    assert.equal(onboarding.showsArmoryInvite, false, 'not while visiting');
+    const onCard = onboarding.armoryHint({ heroName: 'Koryne', unspent: 1, dialogOpen: false });
+    assert.equal(onCard.id, 'armory-train');
+    assert.match(onCard.text, /Koryne has a point waiting: press Train/);
+    const inDialog = onboarding.armoryHint({ heroName: 'Koryne', unspent: 1, dialogOpen: true });
+    assert.equal(inDialog.id, 'armory-stats');
+    assert.equal(inDialog.dismissible, false, 'spend the point to go on');
+    onboarding.armoryEvent({ type: 'statTrained' });
+    const last = onboarding.armoryHint({ heroName: 'Koryne', unspent: 0, dialogOpen: false });
+    assert.equal(last.id, 'armory-done');
+    onboarding.dismissArmoryHint('armory-done');
+    assert.deepEqual(steps, ['armory-train', 'armory-stats', 'armory-done']);
+    assert.equal(onboarding.armoryTourActive, false);
+    assert.ok(profile.data.armoryTourAt > 0);
+    assert.equal(onboarding.shouldTourArmory, false, 'only once');
+    assert.equal(onboarding.showsArmoryInvite, false);
+  });
+
+  it('keeps the Armory invite closed for the session after "Later", and locked below level 2', () => {
+    const profile = new Profile();
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } } });
+    assert.equal(onboarding.showsArmoryInvite, false, 'the Armory is still locked');
+    while (profile.level < 2) profile.addRenown(10);
+    assert.equal(onboarding.showsArmoryInvite, true);
+    onboarding.hideArmoryInvite();
+    assert.equal(onboarding.showsArmoryInvite, false);
+    assert.equal(new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } } }).showsArmoryInvite, true, 'back on the next visit');
+  });
+
+  it('lets a hero with no points skip ahead, and ends the tour on leaving the Armory', () => {
+    const profile = new Profile();
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } } });
+    while (profile.level < 2) profile.addRenown(10);
+    onboarding.startArmoryTour();
+    const inDialog = onboarding.armoryHint({ heroName: 'Koryne', unspent: 0, dialogOpen: true });
+    assert.equal(inDialog.dismissible, true);
+    onboarding.dismissArmoryHint('armory-stats');
+    assert.equal(onboarding.armoryHint({ heroName: 'Koryne', unspent: 0, dialogOpen: false }).id, 'armory-done', 'the Train hint is done too');
+    onboarding.endArmoryTour();
+    assert.equal(onboarding.armoryHint({ heroName: 'Koryne', unspent: 0, dialogOpen: false }), null);
+    assert.equal(onboarding.shouldTourArmory, false);
   });
 });
