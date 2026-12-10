@@ -35,8 +35,10 @@ export class CannotUpdateError extends Error {}
  * the service works offline (no API) and in tests (fakes).
  */
 export class ShareService {
-  constructor({ library, codec = new ShareCodec(), api = null, events = null, getAuthor = () => '' }) {
+  /** `publishBlockedReason(definition)` says why the player can't upload something yet (null when they can). */
+  constructor({ library, codec = new ShareCodec(), api = null, events = null, getAuthor = () => '', publishBlockedReason = () => null }) {
     this.library = library;
+    this.publishBlockedReason = publishBlockedReason;
     this.codec = codec;
     this.api = api;
     this.events = events;
@@ -76,6 +78,8 @@ export class ShareService {
   async publish(id, { description = '', asNew = false } = {}) {
     if (!this.api?.available) throw new Error('The community server is not reachable right now.');
     const definition = this.library.get(id);
+    const blocked = this.publishBlockedReason(definition);
+    if (blocked) throw new Error(blocked);
     const known = this.library.meta(id)?.publishedCode;
     if (this.publishState(id) === PublishState.CURRENT) return { code: known, existing: true };
     const shareString = await this.codec.encode(createBundle({

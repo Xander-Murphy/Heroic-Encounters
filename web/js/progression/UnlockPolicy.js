@@ -1,9 +1,9 @@
 import { achievementById } from './achievements.js';
 
 /**
- * Decides whether the player may use a hero.
+ * Decides whether the player may use a built-in hero or dungeon.
  *
- * Built-in heroes carry an `unlock` rule; anything the player made or
+ * Built-in content carries an `unlock` rule; anything the player made or
  * imported is always available (it's theirs). Each rule type is a small
  * strategy object, so a new kind of unlock is one new entry.
  */
@@ -20,22 +20,28 @@ const RULES = Object.freeze({
     isMet: (rule, profile) => profile.hasAchievement(rule.value),
     describe: (rule) => `Earn "${achievementById(rule.value)?.name ?? rule.value}"`,
   },
+  clear: {
+    isMet: (rule, profile) => profile.hasCleared(rule.value),
+    describe: (rule, nameOf) => `Clear ${nameOf(rule.value) ?? rule.value}`,
+  },
 });
 
 export class UnlockPolicy {
-  constructor(profile) {
+  /** `nameOf(id)` names the content a rule refers to (e.g. the dungeon to clear). */
+  constructor(profile, { nameOf = () => null } = {}) {
     this.profile = profile;
+    this.nameOf = nameOf;
   }
 
-  #ruleFor(hero) {
-    return RULES[hero.unlock?.type] ?? RULES.default;
+  #ruleFor(definition) {
+    return RULES[definition.unlock?.type] ?? RULES.default;
   }
 
-  isUnlocked(hero) {
-    return this.#ruleFor(hero).isMet(hero.unlock ?? {}, this.profile);
+  isUnlocked(definition) {
+    return this.#ruleFor(definition).isMet(definition.unlock ?? {}, this.profile);
   }
 
-  requirement(hero) {
-    return this.#ruleFor(hero).describe(hero.unlock ?? {});
+  requirement(definition) {
+    return this.#ruleFor(definition).describe(definition.unlock ?? {}, this.nameOf);
   }
 }

@@ -10,7 +10,7 @@ main:has(> .screen-combat) { max-width: 1680px; }
 /* Header: dungeon, wave and round, modifiers and Retreat on one line */
 .combat-head { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
 .combat-head h1 { margin: 0; font-size: 1.35rem; }
-.combat-head .retreat { margin-left: auto; }
+.combat-head .header-actions { margin-left: auto; align-items: center; }
 /* Divider between the enemies and the party, replacing the row labels; the padding leaves room for the ACTING tag */
 .team-row { padding-top: 22px; border-top: 1px dashed var(--border); }
 
@@ -31,6 +31,7 @@ main:has(> .screen-combat) { max-width: 1680px; }
 .hint { color: var(--text-muted); font-size: 0.9rem; margin: 6px 0 2px; }
 
 .turn-order { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; font-size: 0.9rem; margin: 0; }
+.turn-order .help-icon { margin-left: 0; } /* it leads the line, so the gap is enough */
 .turn-chip { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-family: var(--font-ui); font-size: 0.8rem; }
 .turn-chip.hero { border-color: var(--green); }
 .turn-chip.enemy { border-color: var(--red); }

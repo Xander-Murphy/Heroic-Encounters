@@ -44,12 +44,12 @@ export class Modal {
     });
   }
 
-  static confirm(title, message, { confirmLabel = 'Confirm', danger = false } = {}) {
+  static confirm(title, message, { confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger = false } = {}) {
     return new Modal({
       title,
       body: h('p', {}, message),
       actions: [
-        { label: 'Cancel', value: false },
+        { label: cancelLabel, value: false },
         { label: confirmLabel, value: true, primary: !danger, danger },
       ],
     }).open().then(Boolean);

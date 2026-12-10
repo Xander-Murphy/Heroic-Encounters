@@ -8,7 +8,8 @@ import { validateDefinition } from './schema.js';
  *
  * Shared content is labelled Fair / Strong / Overtuned relative to the
  * built-in roster, so friends can tell at a glance whether a downloaded hero
- * plays fair. It is informational: nothing is blocked by it.
+ * plays fair. Built-in dungeons also use it: a custom hero rated above Fair
+ * can't be taken into them (see ProgressionService.partyProblem).
  */
 
 const TARGET_MULTIPLIER = {
@@ -77,6 +78,9 @@ export const PowerTier = Object.freeze({
   OVERTUNED: { id: 'overtuned', label: 'Overtuned', color: '#c0453a' },
 });
 
+/** Ratios of the built-in average where each tier starts. Every built-in hero is Fair. */
+export const TIER_RATIOS = Object.freeze({ weakBelow: 0.75, strongAbove: 1.15, overtunedAbove: 1.4 });
+
 /** { score, baseline, ratio, tier } for a validated hero or enemy definition. */
 export function ratePower(definition) {
   const score = powerScore(definition);
@@ -84,8 +88,8 @@ export function ratePower(definition) {
   const baseline = getBaselines()[key];
   const ratio = score / baseline;
   let tier = PowerTier.FAIR;
-  if (ratio < 0.75) tier = PowerTier.WEAK;
-  else if (ratio > 1.4) tier = PowerTier.OVERTUNED;
-  else if (ratio > 1.15) tier = PowerTier.STRONG;
+  if (ratio < TIER_RATIOS.weakBelow) tier = PowerTier.WEAK;
+  else if (ratio > TIER_RATIOS.overtunedAbove) tier = PowerTier.OVERTUNED;
+  else if (ratio > TIER_RATIOS.strongAbove) tier = PowerTier.STRONG;
   return { score, baseline: Math.round(baseline), ratio, tier };
 }

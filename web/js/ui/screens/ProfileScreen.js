@@ -5,7 +5,9 @@ import { MASTERY } from '../../progression/Profile.js';
 import { h, percent } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
 import { characterCard } from '../components/Card.js';
+import { tabsWithHelp } from '../components/Guide.js';
 import { levelBar, progressBar, tabs } from '../components/widgets.js';
+import { PROFILE_GUIDE } from './screenGuides.js';
 
 const CATEGORY_LABELS = { combat: '⚔️ Combat', collection: '📜 Collection', daily: '📅 Daily', community: '🌐 Community' };
 
@@ -13,6 +15,7 @@ const CATEGORY_LABELS = { combat: '⚔️ Combat', collection: '📜 Collection'
 export class ProfileScreen extends Screen {
   static nav = 'profile';
   static title = 'Profile';
+  static guide = PROFILE_GUIDE;
 
   enter() {
     this.tab = this.params.tab ?? 'achievements';
@@ -28,14 +31,15 @@ export class ProfileScreen extends Screen {
       stats: () => this.#stats(),
     };
     return [
-      screenHeader('Profile', `${profile.renown} renown earned in total`),
+      screenHeader(['Profile', this.help('level')], `${profile.renown} renown earned in total`, this.guideActions()),
       h('div', { class: 'panel' }, levelBar(profile)),
-      tabs([
+      // The ? explains whichever tab is open
+      tabsWithHelp(tabs([
         { id: 'achievements', label: 'Achievements', count: `${earned}/${ACHIEVEMENTS.length}` },
         { id: 'heroes', label: 'Heroes' },
         { id: 'codex', label: 'Codex', count: profile.codexCount() },
         { id: 'stats', label: 'Stats' },
-      ], this.tab, (id) => { this.tab = id; this.refresh(); }),
+      ], this.tab, (id) => { this.tab = id; this.refresh(); }), this.help(this.tab)),
       views[this.tab](),
     ];
   }

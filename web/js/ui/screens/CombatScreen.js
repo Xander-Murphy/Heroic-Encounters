@@ -1,4 +1,5 @@
 import { RunState } from '../../engine/DungeonRun.js';
+import { scaleByAttack } from '../../engine/effects/AbilityEffect.js';
 import { resolverFor } from '../../engine/targeting.js';
 import { isFriendlyTarget, SCHOOL_LABELS } from '../../engine/types.js';
 import { h } from '../dom.js';
@@ -8,6 +9,7 @@ import { CombatLog } from '../components/CombatLog.js';
 import { Modal } from '../components/Modal.js';
 import { attachTooltip } from '../components/Tooltip.js';
 import { SCHOOL_ICONS } from '../themes.js';
+import { COMBAT_GUIDE } from './screenGuides.js';
 
 /** The tall cards shrink this far at most; past that the battlefield switches to the wide cards. */
 const MIN_TALL_SCALE = 0.85;
@@ -27,6 +29,7 @@ export class CombatScreen extends Screen {
   static nav = 'play';
   static title = 'Combat';
   static historyEnabled = false;
+  static guide = COMBAT_GUIDE;
 
   enter() {
     this.run = this.app.session.run;
@@ -38,7 +41,9 @@ export class CombatScreen extends Screen {
     this.log = new CombatLog({ entries: this.run.log });
 
     if (this.run.state === RunState.READY) this.#startEncounter();
+    else if (this.combat.heroesWon() && !this.run.isBossWave) this.#afterRound(); // restored on the "wave cleared" break
     else this.#selectNext();
+    this.focusAfterRefresh = this.#focusTarget();
 
     const onKey = (event) => this.#onKey(event);
     document.addEventListener('keydown', onKey);
@@ -123,14 +128,14 @@ export class CombatScreen extends Screen {
           h('h1', {}, `${run.dungeon.icon} ${run.dungeon.name}`),
           h('span', { class: 'muted' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : ''),
           modifiers,
-          h('button', { class: 'ghost small retreat', onclick: () => this.#retreat(), disabled: this.animating }, '🏳️ Retreat')),
+          h('div', { class: 'header-actions' }, this.guideActions(), h('button', { class: 'ghost small retreat', onclick: () => this.#retreat(), disabled: this.animating }, '🏳️ Retreat'))),
         // Both card rows, scaled together to fit the window (see #fitBattlefield).
         // Row headings stay for screen readers; a divider separates the sides visually
         h('div', { class: 'battlefield' },
           h('h2', { class: 'visually-hidden' }, 'Enemies'),
-          h('div', { class: 'card-row enemy-row' }, combat.enemies.map((enemy) => this.#enemyCard(enemy))),
+          h('div', { class: 'card-row enemy-row', onkeydown: (event) => this.#onArrow(event) }, combat.enemies.map((enemy) => this.#enemyCard(enemy))),
           h('h2', { class: 'visually-hidden' }, 'Your party'),
-          h('div', { class: 'card-row team-row' }, combat.heroes.map((hero) => this.#heroCard(hero)))),
+          h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero)))),
         // Pinned to the bottom of the window, so orders can be given without scrolling
         h('div', { class: 'combat-dock' },
           this.#actionPanel(),
@@ -138,11 +143,12 @@ export class CombatScreen extends Screen {
             this.#turnOrder(),
             h('button', {
               class: 'primary big execute',
+              'data-focus-key': 'execute',
               disabled: !combat.isReadyToResolve() || this.animating,
               onclick: () => this.#executeRound(),
             }, this.animating ? 'Resolving…' : 'Execute Round ⏎'))),
         this.interlude ? this.#interludeOverlay() : null),
-      h('aside', { class: 'combat-side' }, h('h2', {}, 'Battle log'), this.log.render()));
+      h('aside', { class: 'combat-side' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()));
   }
 
   // --- Cards -------------------------------------------------------------------
@@ -190,6 +196,7 @@ export class CombatScreen extends Screen {
         disabled: !usable || this.animating,
         onclick: () => this.#chooseAbility(ability),
         'aria-keyshortcuts': String(index + 1),
+        'data-focus-key': `ability-${index}`,
       },
       h('span', { class: 'key' }, index + 1),
       h('span', {}, `${SCHOOL_ICONS[ability.school]} ${ability.name}`),
@@ -198,18 +205,19 @@ export class CombatScreen extends Screen {
         h('div', { class: 'tip-title' }, ability.name),
         h('div', { class: 'tip-sub' }, abilityDetails(ability)),
         h('div', {}, ability.description || ability.summary()),
-        ability.power ? h('div', { class: 'tip-meta' }, `Power ${ability.power} × (1 + attack/100) · ${SCHOOL_LABELS[ability.school]}`) : null));
+        ability.power ? h('div', { class: 'tip-meta' }, `${scaleByAttack(hero, ability.power)} ${ability.isSupportive ? 'healing' : 'damage'} · ${SCHOOL_LABELS[ability.school]}`) : null));
       return button;
     });
 
+    const count = hero.allAbilities().length;
     const hint = this.pending
-      ? (isFriendlyTarget(this.pending.target) ? `Choose an ally for ${this.pending.name}.` : `Choose an enemy for ${this.pending.name}.`)
-      : 'Choose an action (keys 1–5). Hover for details.';
+      ? `Choose ${isFriendlyTarget(this.pending.target) ? 'an ally' : 'an enemy'} for ${this.pending.name}: click it, or use the arrow keys and Enter.`
+      : `Choose an action (keys 1–${count}). Hover or focus an action for details.`;
 
     return h('div', { class: 'action-panel' },
       h('h2', {}, `${hero.portrait} ${hero.name}'s turn`),
       h('div', { class: 'row' }, buttons),
-      h('p', { class: 'hint' }, hint, this.pending ? h('button', { class: 'link', onclick: () => { this.pending = null; this.refresh(); } }, ' Cancel (Esc)') : null));
+      h('p', { class: 'hint' }, hint, this.pending ? h('button', { class: 'link', onclick: () => this.#cancelTarget() }, ' Cancel (Esc)') : null));
   }
 
   #turnOrder() {
@@ -217,6 +225,7 @@ export class CombatScreen extends Screen {
       .sort((a, b) => (b.priority - a.priority) || ((a.actor.isHero ? 0 : 1) - (b.actor.isHero ? 0 : 1)));
     if (!queued.length || this.combat.isOver()) return null;
     return h('div', { class: 'turn-order', 'aria-label': 'Planned turn order' },
+      this.help('turnOrder'),
       h('span', { class: 'muted' }, 'Turn order: '),
       queued.map((action) => h('span', { class: ['turn-chip', action.actor.isHero ? 'hero' : 'enemy'], title: `${action.describe()} (speed ${action.priority})` }, `${action.actor.portrait} ${action.priority}`)));
   }
@@ -225,7 +234,34 @@ export class CombatScreen extends Screen {
     if (this.animating || !hero.canAct()) return;
     this.selected = hero;
     this.pending = null;
+    this.focusAfterRefresh = this.#focusTarget();
     this.refresh();
+  }
+
+  /**
+   * Where keyboard focus belongs now: the first card that can be targeted,
+   * else the selected hero's first usable action, else Execute.
+   */
+  #focusTarget() {
+    if (this.combat?.isOver()) return null;
+    const candidate = this.#candidates()[0];
+    if (candidate) return `.tcg-card[data-uid="${candidate.uid}"]`;
+    if (this.selected) {
+      const index = this.selected.allAbilities().findIndex((ability) => this.selected.canUse(ability));
+      if (index >= 0) return `[data-focus-key="ability-${index}"]`;
+    }
+    return this.combat?.isReadyToResolve() ? '[data-focus-key="execute"]' : '.team-row .tcg-card.clickable';
+  }
+
+  /** The arrow keys move between the cards that can be clicked in a row. */
+  #onArrow(event) {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step || !event.target.matches('.tcg-card')) return;
+    const cards = [...event.currentTarget.querySelectorAll('.tcg-card.clickable')];
+    const index = cards.indexOf(event.target);
+    if (index < 0 || cards.length < 2) return;
+    event.preventDefault();
+    cards[(index + step + cards.length) % cards.length].focus();
   }
 
   #selectNext() {
@@ -247,6 +283,7 @@ export class CombatScreen extends Screen {
       return;
     }
     this.pending = ability;
+    this.focusAfterRefresh = this.#focusTarget();
     this.refresh();
   }
 
@@ -258,17 +295,26 @@ export class CombatScreen extends Screen {
     const action = this.combat.replaceAction(this.selected, ability, targets);
     if (action) this.#selectNext();
     this.pending = null;
+    this.focusAfterRefresh = this.#focusTarget();
+    this.refresh();
+  }
+
+  /** Stop choosing a target and put focus back on the action that was being aimed. */
+  #cancelTarget() {
+    const ability = this.pending;
+    this.pending = null;
+    const index = this.selected?.allAbilities().indexOf(ability) ?? -1;
+    this.focusAfterRefresh = index >= 0 ? `[data-focus-key="ability-${index}"]` : null;
     this.refresh();
   }
 
   #onKey(event) {
-    if (event.target.closest('input, textarea, select, dialog') || this.animating || this.interlude) return;
+    if (event.target.closest('input, textarea, select, dialog, .help-icon') || this.animating || this.interlude) return;
     if (event.key === 'Enter' && this.combat.isReadyToResolve() && !event.target.closest('button, .tcg-card')) {
       event.preventDefault();
       this.#executeRound();
     } else if (event.key === 'Escape' && this.pending) {
-      this.pending = null;
-      this.refresh();
+      this.#cancelTarget();
     } else if (/^[1-9]$/.test(event.key) && this.selected) {
       const ability = this.selected.allAbilities()[Number(event.key) - 1];
       if (ability) this.#chooseAbility(ability);
@@ -285,6 +331,7 @@ export class CombatScreen extends Screen {
     this.pending = null;
     this.refresh();
 
+    this.app.session.recordOrders();
     combat.beginRound();
     let step;
     while ((step = combat.executeNextAction()) !== null) {
@@ -303,19 +350,22 @@ export class CombatScreen extends Screen {
     await this.app.animator.playResults(upkeep);
 
     this.animating = false;
+    if (!combat.isOver()) combat.planEnemyActions();
+    this.app.session.roundFinished();
     this.#afterRound();
   }
 
   #afterRound() {
     const { combat, run } = this;
     if (!combat.isOver()) {
-      combat.planEnemyActions();
       this.#selectNext();
+      this.focusAfterRefresh = this.#focusTarget();
       this.refresh();
       return;
     }
     if (combat.heroesWon() && !run.isBossWave) {
       this.interlude = { rest: Math.round((run.dungeon.restBetweenWaves ?? 0.25) * 100) };
+      this.focusAfterRefresh = '.interlude button';
       this.refresh();
       return;
     }
@@ -336,18 +386,17 @@ export class CombatScreen extends Screen {
           autofocus: true,
           onclick: () => {
             this.interlude = null;
-            run.finishEncounter();
-            this.#startEncounter();
+            this.app.session.continueToNextWave();
+            this.#selectNext();
             this.log.setEntries(run.log);
+            this.focusAfterRefresh = this.#focusTarget();
             this.refresh();
           },
         }, 'Continue ➜')));
   }
 
   #startEncounter() {
-    const combat = this.run.startEncounter();
-    this.services.progression.recordEncounter(combat.enemies);
-    combat.planEnemyActions();
+    this.app.session.startEncounter();
     this.#selectNext();
   }
 

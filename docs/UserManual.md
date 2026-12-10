@@ -24,11 +24,25 @@ Home shows today's challenge: a fixed dungeon, team and twist — the same for e
 
 ## Progress
 
-Every run earns **renown**, even a loss. Levels unlock new heroes. Achievements, hero mastery and the enemy codex are on the **Profile** page.
+Every run earns **renown**, even a loss. Levels unlock new heroes, and clearing a dungeon unlocks the next, harder one. Achievements, hero mastery and the enemy codex are on the **Profile** page.
+
+Heroes also level up on their own, up to level 10. Every hero in the party earns the run's renown as experience, and each level gives a **skill point**. Spend points in the **Armory** (or press **Train** on the Play screen or run summary when a hero has points waiting):
+
+| Stat | Per point | Most points |
+|---|---|---|
+| Health | +3 | 5 |
+| Attack | +2 | 5 |
+| Speed | +2 | 5 |
+| Defense | +1 | 2 |
+
+**Reset points** gives every point back for free. Trained stats count in normal runs; the daily challenge uses base stats so it's the same for everyone.
 
 ## Creating content (Workshop)
 
 - **New hero / enemy:** set stats, pick a portrait and color, and add abilities (start from a template, then tweak). The preview card and power rating update as you type.
+- **Hero roles come from abilities.** Whatever most abilities do sets the role: mostly healing makes a healer, mostly defense a tank, and mostly attacks a damage dealer. An even mix makes a **hybrid**.
+- **Using custom heroes:** heroes you create or import can be taken into runs, and uploaded to the community, once you reach **player level 3**. You can design and share them by string or link before then.
+- **Built-in dungeons** take built-in heroes, or custom heroes rated **Fair** or below (every built-in hero is Fair). Stronger custom heroes can still enter dungeons made by players.
 - **Bosses:** set an enemy's rank to Boss to add phases — effects it gains when its health drops below a threshold.
 - **New dungeon:** add waves, choose which enemies can appear in each wave and how many, then pick the boss.
 - **Remix:** start from a built-in or imported item without changing the original.

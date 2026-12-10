@@ -31,13 +31,17 @@ const server = http.createServer(createApp({ store, staticDir: path.join(root, '
 await new Promise((resolve) => { server.listen(0, resolve); });
 const base = `http://localhost:${server.address().port}/`;
 
-const fastSettings = "localStorage.setItem('heroic-encounters:v1:settings', JSON.stringify({ motion: 'reduced', animationSpeed: 2.5, shareAnalytics: true, serverUrl: '' }))";
+const fastSettings = "localStorage.setItem('heroic-encounters:v1:settings', JSON.stringify({ motion: 'reduced', animationSpeed: 2.5, shareAnalytics: true }))";
+// Custom heroes need player level 3 to be used or uploaded (ProgressionService.CUSTOM_HERO_LEVEL),
+// and a run can end in defeat, so every player starts with the 400 renown that level takes.
+const levelThreeProfile = "if (!localStorage.getItem('heroic-encounters:v1:profile')) localStorage.setItem('heroic-encounters:v1:profile', JSON.stringify({ renown: 400 }))";
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 const errors = [];
 
 async function newPlayer(name) {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, bypassCSP: true, permissions: ['clipboard-read', 'clipboard-write'] });
   await context.addInitScript(fastSettings);
+  await context.addInitScript(levelThreeProfile);
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(`${name}: ${message.text()}`); });
@@ -77,12 +81,6 @@ async function playRun(page) {
 try {
   const alice = await newPlayer('Alice');
 
-  await step('Alice sets her creator name', async () => {
-    await alice.fill('.name-prompt input', 'Alice');
-    await alice.click('.name-prompt button');
-    await alice.waitForSelector('.level-bar b:text("Alice")');
-  });
-
   await step('Alice plays a full dungeon run', async () => {
     await alice.click('.nav-btn:has-text("Play")');
     const cards = alice.locator('.roster-cell .tcg-card.clickable');
@@ -107,10 +105,16 @@ try {
 
   await step('Alice creates an account, which publishing needs', async () => {
     await alice.click('.nav-btn:has-text("Settings")');
+    await alice.click('.account-form .tab:has-text("Create account")');
+    assert.equal(await alice.getAttribute('input[name=password]', 'autocomplete'), 'new-password');
     await alice.fill('input[name=username]', 'Alice');
     await alice.fill('input[name=password]', 'alice-password');
-    await alice.click('button[value=register]');
+    await alice.click('.account-form button[type=submit]');
+    // The recovery code is shown once, then the account panel says who is signed in
+    assert.match((await alice.locator('.recovery-code-value').innerText()).trim(), /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/);
+    await alice.click('dialog button:has-text("I\'ve saved it")');
     await alice.waitForSelector('text=Signed in as');
+    await alice.waitForSelector('.level-bar b:text("Alice")');
     await alice.click('.nav-btn:has-text("Workshop")');
   });
 

@@ -8,7 +8,7 @@
  *
  * A content entry: { code, hash, kind, title, author, description,
  *   shareString, itemCount, itemIds, createdAt, updatedAt, downloads, likes, reports, ownerId }
- * A user: { id, username, usernameKey (lowercase, unique), passwordHash, createdAt }
+ * A user: { id, username, usernameKey (lowercase, unique), passwordHash, recoveryHash (or null), createdAt }
  * A session: { tokenHash, userId, createdAt, expiresAt } (ISO dates; the token itself is never stored)
  * A save: { data, updatedAt } (data is a sanitized cloud save, see web/js/persistence/cloudSave.js)
  */
@@ -61,7 +61,13 @@ export class CommunityStore {
 
   async getUserById(_id) { throw new Error('not implemented'); }
 
+  /** Change stored credentials. `changes`: { passwordHash?, recoveryHash? } */
+  async updateUserCredentials(_id, _changes) { throw new Error('not implemented'); }
+
   async createSession(_session) { throw new Error('not implemented'); }
+
+  /** Sign a user out everywhere (after a password reset). */
+  async deleteSessionsForUser(_userId) { throw new Error('not implemented'); }
 
   async getSession(_tokenHash) { throw new Error('not implemented'); }
 

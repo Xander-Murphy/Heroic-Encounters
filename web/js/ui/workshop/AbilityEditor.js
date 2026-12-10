@@ -3,7 +3,7 @@ import {
   ABILITY_TARGETS, ALL_SCHOOLS, DEATH_RATTLE_TARGETS, EFFECT_TYPE_LABELS, EffectCategory, EffectType, SCHOOL_LABELS, Stat, TARGET_LABELS,
 } from '../../engine/types.js';
 import { h, replaceChildren } from '../dom.js';
-import { checkboxGroup, numberField, selectField, textField } from './fields.js';
+import { checkboxGroup, numberField, partOf, selectField, textField } from './fields.js';
 import { defaultEffect, EFFECT_TYPE_OPTIONS } from './presets.js';
 
 const SCHOOL_OPTIONS = ALL_SCHOOLS.map((school) => ({ value: school, label: SCHOOL_LABELS[school] }));
@@ -19,14 +19,14 @@ export class StatusEffectEditor {
     this.status = status;
     this.onChange = onChange;
     this.durationRange = durationRange;
-    this.root = h('div', { class: 'status-editor' });
+    this.root = h('div', { class: 'status-editor', ...partOf('status') });
   }
 
   render() {
     const { status, onChange } = this;
     status.schools ??= [];
     const fields = [
-      textField({ label: 'Effect name', draft: status, key: 'name', max: LIMITS.name, onChange }),
+      textField({ label: 'Effect name', draft: status, key: 'name', max: LIMITS.name, onChange, required: true }),
       textField({ label: 'Icon', draft: status, key: 'icon', max: LIMITS.portrait, onChange }),
       selectField({
         label: 'Type', draft: status, key: 'type', onChange: () => { this.#fixFields(); this.render(); onChange(); },
@@ -42,7 +42,7 @@ export class StatusEffectEditor {
         options: Object.values(Stat).map((stat) => ({ value: stat, label: stat[0].toUpperCase() + stat.slice(1) })),
       }));
       fields.push(numberField({ label: status.stat === Stat.RESISTANCE ? 'Amount (%)' : 'Amount', draft: status, key: 'magnitude', range: LIMITS.magnitude, onChange }));
-      if (status.stat === Stat.RESISTANCE) fields.push(checkboxGroup({ label: 'Schools', values: status.schools, options: SCHOOL_OPTIONS, onChange }));
+      if (status.stat === Stat.RESISTANCE) fields.push(checkboxGroup({ label: 'Schools', key: 'schools', values: status.schools, options: SCHOOL_OPTIONS, onChange }));
     }
     if ([EffectType.DAMAGE_OVER_TIME, EffectType.HEAL_OVER_TIME].includes(status.type)) {
       fields.push(numberField({ label: 'Per round', draft: status, key: 'magnitude', range: LIMITS.magnitude, onChange }));
@@ -51,7 +51,7 @@ export class StatusEffectEditor {
       fields.push(selectField({ label: 'Damage school', draft: status, key: 'tickSchool', options: SCHOOL_OPTIONS, onChange }));
     }
     if (status.type === EffectType.IMMUNITY) {
-      fields.push(checkboxGroup({ label: 'Immune to', values: status.schools, options: SCHOOL_OPTIONS, onChange }));
+      fields.push(checkboxGroup({ label: 'Immune to', key: 'schools', values: status.schools, options: SCHOOL_OPTIONS, onChange }));
     }
     this.root.replaceChildren(h('div', { class: 'form-grid' }, fields));
     return this.root;
@@ -81,7 +81,7 @@ export class AbilityEditor {
     this.onRemove = onRemove;
     this.onMove = onMove;
     this.canRemove = canRemove;
-    this.root = h('fieldset', { class: 'ability-editor' });
+    this.root = h('fieldset', { class: 'ability-editor', ...(deathRattle ? partOf('deathRattle') : partOf('abilities', index)) });
   }
 
   render() {
@@ -97,7 +97,7 @@ export class AbilityEditor {
         this.onMove ? h('button', { type: 'button', class: 'icon-button', title: 'Move down', 'aria-label': 'Move ability down', onclick: () => this.onMove(1) }, '▼') : null,
         this.canRemove ? h('button', { type: 'button', class: 'icon-button danger', title: `Remove ${this.deathRattle ? 'death rattle' : 'ability'}`, 'aria-label': `Remove ${this.deathRattle ? 'death rattle' : 'ability'}`, onclick: () => this.onRemove() }, '✕') : null),
       h('div', { class: 'form-grid' },
-        textField({ label: 'Name', draft: ability, key: 'name', max: LIMITS.name, onChange: () => { this.root.querySelector('legend').textContent = legend(); onChange(); } }),
+        textField({ label: 'Name', draft: ability, key: 'name', max: LIMITS.name, required: true, onChange: () => { this.root.querySelector('legend').textContent = legend(); onChange(); } }),
         selectField({
           label: 'Targets', draft: ability, key: 'target', onChange,
           options: targetOptions(this.deathRattle ? DEATH_RATTLE_TARGETS : ABILITY_TARGETS),
@@ -108,7 +108,7 @@ export class AbilityEditor {
         this.deathRattle ? null : numberField({ label: 'Cooldown (rounds)', draft: ability, key: 'cooldown', range: LIMITS.cooldown, onChange }),
         this.deathRattle ? null : numberField({ label: 'Speed bonus', draft: ability, key: 'priority', range: LIMITS.priority, onChange, help: 'Added to speed for turn order. 10 = almost always first.' }),
         textField({ label: 'Description', draft: ability, key: 'description', max: LIMITS.description, multiline: true, onChange })),
-      h('div', { class: 'effects' }, h('h4', {}, 'Effects (applied in order)'), effects),
+      h('div', { class: 'effects', 'data-key': 'effects' }, h('h4', {}, 'Effects (applied in order)'), effects),
       ability.effects.length < LIMITS.effects[1]
         ? h('button', { type: 'button', class: 'small', onclick: () => { ability.effects.push(defaultEffect('damage')); this.render(); onChange(); } }, '+ Add effect')
         : null);
@@ -135,7 +135,7 @@ export class AbilityEditor {
     if (effect.type === 'lifesteal') details = numberField({ label: 'Heal self for (% of damage)', draft: effect, key: 'percent', range: LIMITS.lifesteal, onChange });
     if (effect.type === 'dispel') {
       details = h('div', { class: 'form-grid' },
-        checkboxGroup({ label: 'Remove categories', values: effect.categories, options: CATEGORY_OPTIONS, onChange }),
+        checkboxGroup({ label: 'Remove categories', key: 'categories', values: effect.categories, options: CATEGORY_OPTIONS, onChange }),
         selectField({
           label: 'Removes', draft: { harmful: effect.harmful ? 'harmful' : 'helpful' }, key: 'harmful', onChange: (value) => { effect.harmful = value === 'harmful'; onChange(); },
           options: [{ value: 'harmful', label: 'Harmful effects (cleanse)' }, { value: 'helpful', label: 'Helpful effects (purge enemy buffs)' }],
@@ -156,7 +156,7 @@ export class AbilityEditor {
       help: 'e.g. an AoE taunt that also gives the caster +defense.',
     });
 
-    return h('div', { class: 'effect-row' },
+    return h('div', { class: 'effect-row', ...partOf('effects', index) },
       h('div', { class: 'effect-head' }, typeSelect, appliesTo,
         ability.effects.length > 1 ? h('button', { type: 'button', class: 'icon-button danger', 'aria-label': 'Remove effect', onclick: () => { ability.effects.splice(index, 1); this.render(); onChange(); } }, '✕') : null),
       details);

@@ -5,16 +5,31 @@ import { CARD_THEMES, PORTRAIT_CHOICES } from '../themes.js';
 /**
  * Form controls bound directly to a draft object: each writes
  * draft[key] and calls onChange() so the editor can refresh its preview.
+ *
+ * Every field is tagged with its key (data-key), and repeated blocks such as
+ * an ability or a wave are tagged with their place in the definition
+ * (data-part, see partOf()). Together they give each field the same path the
+ * schema uses in its errors, e.g. "abilities[1].effects[0].status.duration",
+ * so the editor can show each error beside its field (see fieldErrors.js).
  */
 
 let fieldCounter = 0;
 const nextId = () => `field-${++fieldCounter}`;
 
-function wrap(label, control, { help, id, inline = false } = {}) {
-  return h('div', { class: ['field', inline && 'inline'] },
-    h('label', { for: id }, label),
+/** Attributes for a block that holds one part of the definition, e.g. partOf('abilities', 2). */
+export const partOf = (key, index = null) => ({ 'data-part': index === null ? key : `${key}[${index}]` });
+
+/** The label text, with a * for required fields (the control itself carries `required`). */
+const labelText = (label, required) => [label, required ? h('span', { class: 'required-mark', 'aria-hidden': 'true' }, ' *') : null];
+
+/** `input` is the element the label and help describe, when `control` wraps it. */
+function wrap(label, control, { help, id, key, required = false, inline = false, input = control } = {}) {
+  const helpId = help ? `${id}-help` : null;
+  if (helpId) input.setAttribute('aria-describedby', helpId);
+  return h('div', { class: ['field', inline && 'inline'], 'data-key': key ?? null },
+    h('label', { for: id }, labelText(label, required)),
     control,
-    help ? h('small', { class: 'help' }, help) : null);
+    help ? h('small', { class: 'help', id: helpId }, help) : null);
 }
 
 export function textField({ label, draft, key, max = 32, placeholder = '', multiline = false, onChange, help, required = false }) {
@@ -26,7 +41,7 @@ export function textField({ label, draft, key, max = 32, placeholder = '', multi
       onChange();
     },
   });
-  return wrap(label, control, { help, id });
+  return wrap(label, control, { help, id, key, required });
 }
 
 /** Number input with a matching slider. `scale` shows e.g. 0.25 as 25. */
@@ -51,7 +66,7 @@ export function numberField({ label, draft, key, range: [min, max], step = 1, sc
   number.addEventListener('input', () => { if (number.value !== '') set(number.value, number); });
   number.addEventListener('change', () => set(number.value, null));
   slider.addEventListener('input', () => set(slider.value, slider));
-  return wrap(label, h('div', { class: 'number-field' }, number, suffix ? h('span', { class: 'suffix' }, suffix) : null, slider), { help, id });
+  return wrap(label, h('div', { class: 'number-field' }, number, suffix ? h('span', { class: 'suffix' }, suffix) : null, slider), { help, id, key, input: number });
 }
 
 export function selectField({ label, draft, key, options, onChange, help }) {
@@ -64,11 +79,12 @@ export function selectField({ label, draft, key, options, onChange, help }) {
       onChange(option.value);
     },
   }, options.map((option) => h('option', { selected: option.value === draft[key] }, option.label)));
-  return wrap(label, select, { help, id });
+  return wrap(label, select, { help, id, key });
 }
 
-export function checkboxGroup({ label, values, options, onChange, help }) {
-  return h('fieldset', { class: 'field checkbox-group' },
+/** `key` is the draft key the values are stored under (for matching errors), e.g. 'schools'. */
+export function checkboxGroup({ label, values, options, onChange, help, key = null }) {
+  return h('fieldset', { class: 'field checkbox-group', 'data-key': key },
     h('legend', {}, label),
     h('div', { class: 'checkboxes' }, options.map((option) => h('label', { class: 'check' },
       h('input', {
@@ -102,7 +118,7 @@ export function themePicker({ draft, key, onChange, label = 'Card color' }) {
       onChange();
     },
   }));
-  return h('fieldset', { class: 'field' }, h('legend', {}, label), h('div', { class: 'swatches' }, swatches));
+  return h('fieldset', { class: 'field', 'data-key': key }, h('legend', {}, label), h('div', { class: 'swatches' }, swatches));
 }
 
 export function portraitPicker({ draft, key, onChange, label = 'Portrait' }) {
@@ -124,13 +140,16 @@ export function portraitPicker({ draft, key, onChange, label = 'Portrait' }) {
       onChange();
     },
   }, emoji)));
-  return wrap(label, h('div', {}, input, h('details', {}, h('summary', {}, 'Pick one'), choices)), { id, help: 'Any emoji works — paste or type your own.' });
+  return wrap(label, h('div', {}, input, h('details', {}, h('summary', {}, 'Pick one'), choices)), { id, key, input, help: 'Any emoji works — paste or type your own.' });
 }
 
-/** A titled, collapsible section of a form. */
-export function section(title, children, { open = true, description = null } = {}) {
-  return h('details', { class: 'form-section', open },
-    h('summary', {}, title),
+/**
+ * A titled, collapsible section of a form. `help` (e.g. a ? icon) goes after the title.
+ * `part` names the part of the definition its fields belong to, e.g. 'resistances'.
+ */
+export function section(title, children, { open = true, description = null, help = null, part = null } = {}) {
+  return h('details', { class: 'form-section', open, 'data-part': part },
+    h('summary', {}, title, help),
     description ? h('p', { class: 'muted' }, description) : null,
     h('div', { class: 'form-grid' }, children));
 }

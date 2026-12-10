@@ -1,4 +1,5 @@
 import { validateDefinition } from '../content/schema.js';
+import { heroLevelInfo, normalizePoints, pointsSpent } from '../progression/HeroLevels.js';
 
 /**
  * The account save: the player's profile, their custom content and the ids
@@ -10,7 +11,7 @@ import { validateDefinition } from '../content/schema.js';
  * sanitizeSave() keeps only known fields with sane values, like the content
  * schema does. mergeSaves() combines two saves so nothing earned on either
  * device is lost: counters take the larger value, collections are united,
- * and for content the most recent edit (or deletion) wins. Merging is
+ * and for content (and a hero's spent skill points) the most recent edit wins. Merging is
  * idempotent, so syncing the same save twice changes nothing.
  */
 export const CLOUD_SAVE_VERSION = 1;
@@ -42,6 +43,19 @@ function cleanMap(raw, pattern, clean) {
   return result;
 }
 
+function cleanHeroProgress(value) {
+  if (!isObject(value)) return undefined;
+  const xp = count(value.xp);
+  return { xp, points: normalizePoints(value.points, heroLevelInfo(xp).level), pointsAt: timestamp(value.pointsAt) };
+}
+
+/** Experience only grows; the most recently changed allocation wins (re-checked against the merged level). */
+function mergeHeroProgress(x, y) {
+  const xp = Math.max(x.xp, y.xp);
+  const newer = y.pointsAt > x.pointsAt || (y.pointsAt === x.pointsAt && pointsSpent(y.points) > pointsSpent(x.points)) ? y : x;
+  return { xp, points: normalizePoints(newer.points, heroLevelInfo(xp).level), pointsAt: newer.pointsAt };
+}
+
 const lastDays = (keys) => [...new Set(keys)].sort().slice(-KEEP_DAYS);
 
 export function emptySave() {
@@ -58,6 +72,7 @@ export function sanitizeProfile(raw) {
     renown: count(profile.renown),
     achievements: cleanMap(profile.achievements, ID_PATTERN, (value) => timestamp(value) || undefined),
     heroStats: cleanMap(profile.heroStats, ID_PATTERN, (value) => (isObject(value) ? { runs: count(value.runs), wins: count(value.wins) } : undefined)),
+    heroProgress: cleanMap(profile.heroProgress, ID_PATTERN, cleanHeroProgress),
     dungeonStats: cleanMap(profile.dungeonStats, ID_PATTERN, (value) => (isObject(value)
       ? { runs: count(value.runs), wins: count(value.wins), bestRounds: count(value.bestRounds) || null }
       : undefined)),
@@ -146,6 +161,7 @@ function mergeProfiles(a, b) {
     renown: Math.max(a.renown, b.renown),
     achievements: mergeMaps(a.achievements, b.achievements, Math.min),
     heroStats: mergeMaps(a.heroStats, b.heroStats, (x, y) => ({ runs: Math.max(x.runs, y.runs), wins: Math.max(x.wins, y.wins) })),
+    heroProgress: mergeMaps(a.heroProgress, b.heroProgress, mergeHeroProgress),
     dungeonStats: mergeMaps(a.dungeonStats, b.dungeonStats, (x, y) => ({
       runs: Math.max(x.runs, y.runs), wins: Math.max(x.wins, y.wins), bestRounds: minPositive(x.bestRounds, y.bestRounds),
     })),

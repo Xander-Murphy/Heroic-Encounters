@@ -11,14 +11,14 @@ const hero = (definition) => ({ kind: 'hero', role: 'damage', resistances: {}, b
 export const CORE_HEROES = Object.freeze([
   hero({
     id: 'core:koryne', name: 'Koryne', className: 'Mage', specialization: 'Arcane', portrait: '🔮', theme: 'arcane',
-    health: 75, attack: 26, defense: 0, speed: 7, resistances: { arcane: 15 }, basicAttackSchool: 'arcane',
+    health: 90, attack: 26, defense: 0, speed: 7, resistances: { arcane: 15 }, basicAttackSchool: 'arcane',
     abilities: [A.arcaneBlast, A.arcaneExplosion, A.manaWard],
     lore: 'A scholar of the deep weave who solves most problems by making them explode.',
   }),
   hero({
     id: 'core:genjo', name: 'Genjo', className: 'Rogue', specialization: 'Subtlety', portrait: '🗡️', theme: 'gold',
-    health: 85, attack: 23, defense: 1, speed: 9,
-    abilities: [A.backstab, A.evasion, A.shadowVeil],
+    health: 95, attack: 23, defense: 1, speed: 9,
+    abilities: [A.backstab, A.evasion, A.hemorrhage],
     lore: 'Fast, quiet and almost impossible to pin down.',
   }),
   hero({
@@ -56,7 +56,7 @@ export const CORE_HEROES = Object.freeze([
   }),
   hero({
     id: 'core:morwen', name: 'Morwen', className: 'Hexer', specialization: 'Affliction', portrait: '🕯️', theme: 'violet',
-    health: 80, attack: 22, defense: 0, speed: 6, basicAttackSchool: 'shadow', resistances: { shadow: 15 },
+    health: 95, attack: 22, defense: 0, speed: 6, basicAttackSchool: 'shadow', resistances: { shadow: 15 },
     abilities: [A.drainLife, A.creepingRot, A.curseOfFrailty],
     lore: 'Patient, polite, and quietly rotting everything in the room.',
     unlock: { type: 'level', value: 5 },

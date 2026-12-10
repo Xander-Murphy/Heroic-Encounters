@@ -4,8 +4,9 @@ import { EnemyRank } from '../../engine/types.js';
 import { h, plural } from '../dom.js';
 import { characterCard } from '../components/Card.js';
 import { EditorScreen } from './EditorScreen.js';
+import { DUNGEON_GUIDE } from './editorGuides.js';
 import {
-  numberField, portraitPicker, section, selectField, textField, themePicker,
+  numberField, partOf, portraitPicker, section, selectField, textField, themePicker,
 } from './fields.js';
 
 const SOURCE_LABEL = { core: 'Built-in', created: 'Yours', imported: 'Imported' };
@@ -15,6 +16,7 @@ export class DungeonEditorScreen extends EditorScreen {
   static kind = 'dungeon';
   static label = 'dungeon';
   static title = 'Dungeon editor';
+  static guide = DUNGEON_GUIDE;
 
   blankDraft() {
     return {
@@ -47,20 +49,20 @@ export class DungeonEditorScreen extends EditorScreen {
         portraitPicker({ draft, key: 'icon', onChange: update, label: 'Icon' }),
         themePicker({ draft, key: 'theme', onChange: update, label: 'Color' }),
         textField({ label: 'Description', draft, key: 'description', max: LIMITS.description, multiline: true, onChange: update }),
-      ]),
+      ], { help: this.help('identity') }),
       section('Rules', [
         numberField({ label: 'Difficulty (stars)', draft, key: 'difficulty', range: LIMITS.difficulty, onChange: update, help: 'Higher difficulty gives more renown.' }),
         numberField({ label: 'Enemy attack growth per wave', draft, key: 'scaling', range: LIMITS.scaling, step: 0.01, scale: 100, suffix: '%', onChange: update }),
         numberField({ label: 'Healing between waves', draft, key: 'restBetweenWaves', range: LIMITS.rest, step: 0.05, scale: 100, suffix: '%', onChange: update }),
-      ]),
-      section(`Waves (${draft.waves.length}/${LIMITS.waves[1]})`, [h('div', { class: 'wide' },
+      ], { help: this.help('rules') }),
+      section(`Waves (${draft.waves.length}/${LIMITS.waves[1]})`, [h('div', { class: 'wide', 'data-key': 'waves' },
         draft.waves.map((wave, index) => this.#waveEditor(wave, index)),
         draft.waves.length < LIMITS.waves[1]
           ? h('button', { type: 'button', onclick: () => { draft.waves.push({ enemies: [], min: 2, max: 3 }); this.rebuild(); } }, '+ Add wave')
-          : null)], { description: 'Each wave picks a random number of enemies (between min and max) from its pool.' }),
+          : null)], { description: 'Each wave picks a random number of enemies (between min and max) from its pool.', help: this.help('waves') }),
       section('Boss', [
         selectField({ label: 'Final boss', draft, key: 'boss', options: bossOptions, onChange: update, help: 'Make your own boss in the enemy editor with rank "Boss".' }),
-      ]),
+      ], { help: this.help('boss') }),
     ];
   }
 
@@ -90,14 +92,14 @@ export class DungeonEditorScreen extends EditorScreen {
       }, `${enemy.portrait} ${enemy.name}`);
     };
 
-    return h('fieldset', { class: 'ability-editor wave-editor' },
+    return h('fieldset', { class: 'ability-editor wave-editor', ...partOf('waves', index) },
       h('legend', {}, `Wave ${index + 1}`),
       h('div', { class: 'ability-tools' },
         draft.waves.length > 1 ? h('button', { type: 'button', class: 'icon-button danger', 'aria-label': 'Remove wave', onclick: () => { draft.waves.splice(index, 1); this.rebuild(); } }, '✕') : null),
       h('div', { class: 'form-grid' },
         numberField({ label: 'Fewest enemies', draft: wave, key: 'min', range: LIMITS.waveCount, onChange: () => { wave.max = Math.max(wave.max, wave.min); update(); } }),
         numberField({ label: 'Most enemies', draft: wave, key: 'max', range: LIMITS.waveCount, onChange: update })),
-      h('div', { class: 'pool' },
+      h('div', { class: 'pool', 'data-key': 'enemies', role: 'group', 'aria-label': `Wave ${index + 1} enemy pool` },
         h('small', { class: 'pool-count muted' }, `${wave.enemies.length} in pool`),
         ['created', 'imported', 'core'].filter((source) => groups[source].length).map((source) => h('div', { class: 'pool-group' },
           h('small', { class: 'muted' }, SOURCE_LABEL[source]),

@@ -1,6 +1,8 @@
 import { ContentSource } from '../content/ContentLibrary.js';
+import { ratePower, TIER_RATIOS } from '../content/powerBudget.js';
 import { RunState } from '../engine/DungeonRun.js';
 import { ACHIEVEMENTS } from './achievements.js';
+import { applyTraining } from './HeroLevels.js';
 import { UnlockPolicy } from './UnlockPolicy.js';
 
 /** Renown rewards, in one place for balancing. */
@@ -14,9 +16,12 @@ export const RENOWN = Object.freeze({
   difficultyBonus: 0.25, // +25% per difficulty step above 1
 });
 
+/** Player level needed to use created or imported heroes, and to upload heroes to the community. */
+export const CUSTOM_HERO_LEVEL = 3;
+
 /**
  * Applies everything that happens in the game to the player's Profile:
- * renown and levels, achievements, hero unlocks, mastery, codex and the
+ * renown and levels, achievements, hero and dungeon unlocks, hero levels, mastery, codex and the
  * daily streak. Saves after each change and announces what was earned on
  * the event bus (for toasts and analytics).
  */
@@ -26,17 +31,74 @@ export class ProgressionService {
     this.store = store;
     this.library = library;
     this.events = events;
-    this.unlocks = new UnlockPolicy(profile);
+    this.unlocks = new UnlockPolicy(profile, { nameOf: (id) => library.get(id)?.name ?? null });
   }
 
   // --- Queries ---------------------------------------------------------------
 
+  #isCore(definition) {
+    return this.library.meta(definition.id)?.source === ContentSource.CORE;
+  }
+
+  /** Built-in heroes follow their unlock rule; created and imported ones need CUSTOM_HERO_LEVEL. */
   isHeroAvailable(heroDefinition) {
-    return this.library.meta(heroDefinition.id)?.source !== ContentSource.CORE || this.unlocks.isUnlocked(heroDefinition);
+    return this.#isCore(heroDefinition)
+      ? this.unlocks.isUnlocked(heroDefinition)
+      : this.profile.level >= CUSTOM_HERO_LEVEL;
+  }
+
+  /** What the player still has to do to use a hero. */
+  heroRequirement(heroDefinition) {
+    return this.#isCore(heroDefinition) ? this.unlocks.requirement(heroDefinition) : `Reach level ${CUSTOM_HERO_LEVEL} to use custom heroes`;
+  }
+
+  /** Why this content can't be uploaded to the community yet, or null if it can. */
+  publishBlockedReason(definition) {
+    if (definition?.kind !== 'hero' || this.profile.level >= CUSTOM_HERO_LEVEL) return null;
+    return `Reach level ${CUSTOM_HERO_LEVEL} to upload heroes to the community (you're level ${this.profile.level}).`;
+  }
+
+  /**
+   * Built-in dungeons are balanced around the built-in heroes, so they take
+   * those, or custom heroes no stronger than them (rated Fair or below).
+   * Custom dungeons take anyone.
+   */
+  heroFitsDungeon(heroDefinition, dungeonDefinition) {
+    if (!this.#isCore(dungeonDefinition) || this.#isCore(heroDefinition)) return true;
+    return ratePower(heroDefinition).ratio <= TIER_RATIOS.strongAbove;
+  }
+
+  /** Why this party can't enter this dungeon, or null if it can. */
+  partyProblem(dungeonDefinition, heroIds) {
+    for (const id of heroIds) {
+      const hero = this.library.get(id);
+      if (!hero) return 'A hero in this party is missing.';
+      if (!this.isHeroAvailable(hero)) return `${hero.name}: ${this.heroRequirement(hero)}.`;
+      if (!this.heroFitsDungeon(hero, dungeonDefinition)) {
+        return `${hero.name} is too strong for ${dungeonDefinition.name}. Built-in dungeons take built-in heroes, or custom heroes rated Fair or below.`;
+      }
+    }
+    return null;
+  }
+
+  /** A hero for a normal run, with the stats the player has trained. */
+  createHero(heroId) {
+    const hero = this.library.instantiate(heroId);
+    return hero ? applyTraining(hero, this.profile.heroPoints(heroId)) : null;
   }
 
   availableHeroes() {
     return this.library.heroes().filter((hero) => this.isHeroAvailable(hero));
+  }
+
+  /**
+   * Built-in dungeons unlock in order. One the player has already cleared
+   * (before dungeons were gated, or in a daily challenge) stays open.
+   */
+  isDungeonAvailable(dungeonDefinition) {
+    return this.library.meta(dungeonDefinition.id)?.source !== ContentSource.CORE
+      || this.unlocks.isUnlocked(dungeonDefinition)
+      || this.profile.hasCleared(dungeonDefinition.id);
   }
 
   achievementContext() {
@@ -72,7 +134,8 @@ export class ProgressionService {
 
   /**
    * Score a finished run and return a report for the summary screen:
-   * { renown, lines: [{label, amount}], levelsGained, level, achievements, heroesUnlocked, dailyWon, streak }
+   * { renown, lines: [{label, amount}], levelsGained, level, achievements, heroesUnlocked, dungeonsUnlocked,
+   *   heroXp: [{id, name, xp, levelsGained, level}], dailyWon, streak }
    */
   completeRun(run) {
     const report = this.#newReport();
@@ -102,6 +165,14 @@ export class ProgressionService {
     if (won) this.#grant(report, RENOWN.boss * multiplier, 'Boss defeated');
     if (lostNobody) this.#grant(report, RENOWN.flawless, 'Nobody left behind');
 
+    // Every hero who took part earns the run's renown as experience
+    const xp = report.renown;
+    report.heroXp = run.party.map((hero) => {
+      const levelsGained = profile.addHeroXp(hero.contentId, xp);
+      if (levelsGained > 0) this.events?.emit('hero.levelUp', { id: hero.contentId, level: profile.heroLevel(hero.contentId) });
+      return { id: hero.contentId, name: hero.name, xp, levelsGained, level: profile.heroLevel(hero.contentId) };
+    });
+
     if (run.tags.daily && won) {
       report.dailyWon = profile.recordDailyWin(run.tags.daily);
       if (report.dailyWon) this.#grant(report, RENOWN.dailyWin, 'Daily challenge');
@@ -124,6 +195,25 @@ export class ProgressionService {
     return this.#settle(this.#newReport());
   }
 
+  /** Spend one of a hero's skill points on a stat. Returns false if it can't be spent. */
+  trainStat(heroId, statId) {
+    if (!this.profile.trainStat(heroId, statId)) return false;
+    this.#heroTrained(heroId);
+    return true;
+  }
+
+  /** Give back all of a hero's spent skill points. */
+  resetHeroPoints(heroId) {
+    if (!this.profile.resetHeroPoints(heroId)) return false;
+    this.#heroTrained(heroId);
+    return true;
+  }
+
+  #heroTrained(heroId) {
+    this.#save();
+    this.events?.emit('hero.trained', { id: heroId });
+  }
+
   recordShare() {
     this.profile.incrementStat('shared');
     return this.#settle(this.#newReport());
@@ -138,8 +228,9 @@ export class ProgressionService {
 
   #newReport() {
     return {
-      renown: 0, lines: [], levelsGained: 0, achievements: [], heroesUnlocked: [],
-      unlockedBefore: new Set(this.#unlockedCoreHeroIds()), levelBefore: this.profile.level,
+      renown: 0, lines: [], levelsGained: 0, achievements: [], heroesUnlocked: [], dungeonsUnlocked: [],
+      unlockedBefore: new Set(this.#unlockedCoreHeroIds()), dungeonsBefore: new Set(this.#availableCoreDungeonIds()),
+      levelBefore: this.profile.level,
     };
   }
 
@@ -176,7 +267,12 @@ export class ProgressionService {
       .filter((id) => !report.unlockedBefore.has(id))
       .map((id) => this.library.get(id));
     report.heroesUnlocked.forEach((hero) => this.events?.emit('hero.unlocked', { id: hero.id, name: hero.name }));
+    report.dungeonsUnlocked = this.#availableCoreDungeonIds()
+      .filter((id) => !report.dungeonsBefore.has(id))
+      .map((id) => this.library.get(id));
+    report.dungeonsUnlocked.forEach((dungeon) => this.events?.emit('dungeon.unlocked', { id: dungeon.id, name: dungeon.name }));
     delete report.unlockedBefore;
+    delete report.dungeonsBefore;
     delete report.levelBefore;
 
     this.#save();
@@ -187,6 +283,12 @@ export class ProgressionService {
     return this.library.heroes({ source: ContentSource.CORE })
       .filter((hero) => this.unlocks.isUnlocked(hero))
       .map((hero) => hero.id);
+  }
+
+  #availableCoreDungeonIds() {
+    return this.library.dungeons({ source: ContentSource.CORE })
+      .filter((dungeon) => this.isDungeonAvailable(dungeon))
+      .map((dungeon) => dungeon.id);
   }
 
   #save() {

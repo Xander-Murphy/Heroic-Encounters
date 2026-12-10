@@ -2,6 +2,7 @@ import { h, plural } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
 import { Modal } from '../components/Modal.js';
 import { emptyState, tabs } from '../components/widgets.js';
+import { COMMUNITY_GUIDE } from './screenGuides.js';
 
 const KIND_ICON = { hero: '🦸', enemy: '👹', dungeon: '🏰' };
 
@@ -12,6 +13,7 @@ const KIND_ICON = { hero: '🦸', enemy: '👹', dungeon: '🏰' };
 export class CommunityScreen extends Screen {
   static nav = 'community';
   static title = 'Community';
+  static guide = COMMUNITY_GUIDE;
 
   enter() {
     this.kind = '';
@@ -27,9 +29,10 @@ export class CommunityScreen extends Screen {
   render() {
     const { api } = this.services;
     return [
-      screenHeader('Community', 'Play what other people made, and share what you make.'),
+      screenHeader('Community', 'Play what other people made, and share what you make.', this.guideActions()),
+      this.app.signInPrompt('Sign in to share what you make: publish it here and get a short code anyone can type in.'),
       this.#importPanel(),
-      h('h2', {}, 'Browse community creations'),
+      h('h2', {}, 'Browse community creations', this.help('browse')),
       api.available ? this.#browser() : this.#offlineNote(),
     ];
   }
@@ -45,7 +48,7 @@ export class CommunityScreen extends Screen {
         if (report) input.value = '';
       },
     },
-    h('h2', {}, '📥 Import from a friend'),
+    h('h2', {}, '📥 Import from a friend', this.help('import')),
     input,
     h('div', { class: 'row-left' }, h('button', { class: 'primary', type: 'submit' }, 'Preview & import'),
       h('small', { class: 'muted' }, 'You\'ll see exactly what gets added before anything changes.')));

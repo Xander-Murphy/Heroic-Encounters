@@ -1,16 +1,29 @@
 import { ACHIEVEMENTS } from '../../progression/achievements.js';
 import { h } from '../dom.js';
 
-/** Renown / level progress bar for the player's profile. */
-export function levelBar(profile) {
+/**
+ * Renown / level progress bar for the player's profile.
+ * `prompt` (e.g. sign-in links) takes the place of the player's name: the level
+ * badge and title on the left, the prompt to their right, above the bar.
+ */
+export function levelBar(profile, { prompt = null } = {}) {
   const { level, intoLevel, needed } = profile.levelInfo;
+  const badge = h('div', { class: 'level-badge', title: 'Level' }, level);
+  const progress = [
+    h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(needed), 'aria-valuenow': String(intoLevel), 'aria-label': 'Renown to next level' },
+      h('div', { style: { width: `${(100 * intoLevel) / needed}%` } })),
+    h('small', { class: 'muted' }, `${intoLevel} / ${needed} renown to level ${level + 1}`),
+  ];
+  if (prompt) {
+    return h('div', { class: 'level-bar with-prompt' },
+      h('div', { class: 'level-head' }, h('div', { class: 'level-rank' }, badge, h('small', { class: 'muted' }, profile.title)), prompt),
+      progress);
+  }
   return h('div', { class: 'level-bar' },
-    h('div', { class: 'level-badge', title: 'Level' }, level),
+    badge,
     h('div', { class: 'level-meta' },
       h('div', {}, h('b', {}, profile.data.playerName || 'Adventurer'), h('span', { class: 'muted' }, ` · ${profile.title}`)),
-      h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(needed), 'aria-valuenow': String(intoLevel), 'aria-label': 'Renown to next level' },
-        h('div', { style: { width: `${(100 * intoLevel) / needed}%` } })),
-      h('small', { class: 'muted' }, `${intoLevel} / ${needed} renown to level ${level + 1}`)));
+      progress));
 }
 
 export function progressBar(current, target, label = '') {
@@ -68,6 +81,7 @@ export function emptyState(icon, title, text, action = null) {
 /** Tab strip; onSelect(id) is called when a tab is clicked. */
 export function tabs(items, selected, onSelect) {
   return h('div', { class: 'tabs', role: 'tablist' }, items.map((item) => h('button', {
+    type: 'button', // never submits a surrounding form
     role: 'tab',
     class: ['tab', item.id === selected && 'active'],
     'aria-selected': String(item.id === selected),

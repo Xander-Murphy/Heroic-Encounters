@@ -11,7 +11,6 @@ export const STATUS = Object.freeze({
   arcaneVulnerability: status({ name: 'Arcane Vulnerability', icon: '🌀', type: 'debuff', category: 'magical', magnitude: 15, duration: 2, schools: ['arcane'], stat: 'resistance' }),
   manaWard: status({ name: 'Mana Ward', icon: '🔷', type: 'buff', category: 'magical', magnitude: 20, duration: 2, schools: ['physical', 'arcane', 'fire', 'frost', 'holy', 'nature', 'shadow'], stat: 'resistance' }),
   physicalImmunity: status({ name: 'Evasion', icon: '💨', type: 'immunity', category: 'physical', duration: 1, schools: ['physical'] }),
-  magicalImmunity: status({ name: 'Shadow Veil', icon: '🌑', type: 'immunity', category: 'magical', duration: 1, schools: ['arcane', 'fire', 'frost', 'holy', 'nature', 'shadow'] }),
   poison: status({ name: 'Poison', icon: '☠️', type: 'damage_over_time', category: 'poison', magnitude: 9, duration: 3, tickSchool: 'nature' }),
   steadyStance: status({ name: 'Steady Stance', icon: '🛡️', type: 'buff', category: 'physical', magnitude: 7, duration: 2, stat: 'defense' }),
   armorBreak: status({ name: 'Armor Break', icon: '🔨', type: 'debuff', category: 'physical', magnitude: 4, duration: 2, stat: 'defense' }),
@@ -20,7 +19,7 @@ export const STATUS = Object.freeze({
   taunt: status({ name: 'Taunted', icon: '📣', type: 'taunt', category: 'physical', duration: 2 }),
   guard: status({ name: 'Guarded', icon: '🧱', type: 'buff', category: 'physical', magnitude: 4, duration: 2, stat: 'defense' }),
   rally: status({ name: 'Rallied', icon: '🚩', type: 'buff', category: 'physical', magnitude: 4, duration: 2, stat: 'defense' }),
-  rejuvenation: status({ name: 'Rejuvenation', icon: '🌱', type: 'heal_over_time', category: 'magical', magnitude: 12, duration: 3 }),
+  rejuvenation: status({ name: 'Rejuvenation', icon: '🌱', type: 'heal_over_time', category: 'magical', magnitude: 16, duration: 3 }),
   rooted: status({ name: 'Rooted', icon: '🌿', type: 'debuff', category: 'magical', magnitude: 4, duration: 2, stat: 'speed' }),
   creepingRot: status({ name: 'Creeping Rot', icon: '🦠', type: 'damage_over_time', category: 'disease', magnitude: 8, duration: 3, tickSchool: 'shadow' }),
   frailty: status({ name: 'Curse of Frailty', icon: '🕯️', type: 'debuff', category: 'curse', magnitude: 5, duration: 3, stat: 'defense' }),
@@ -31,7 +30,7 @@ export const STATUS = Object.freeze({
   smokeBomb: status({ name: 'Smoke Bomb', icon: '💨', type: 'immunity', category: 'physical', duration: 1, schools: ['physical'] }),
   marked: status({ name: 'Marked for Death', icon: '🎯', type: 'debuff', category: 'physical', magnitude: 6, duration: 2, stat: 'defense' }),
   frenzy: status({ name: 'Ravenous Frenzy', icon: '🩸', type: 'buff', category: 'physical', magnitude: 8, duration: 99, stat: 'attack' }),
-  carapace: status({ name: 'Hardened Carapace', icon: '🐚', type: 'buff', category: 'physical', magnitude: 6, duration: 99, stat: 'defense' }),
+  carapace: status({ name: 'Hardened Carapace', icon: '🐚', type: 'buff', category: 'physical', magnitude: 3, duration: 99, stat: 'defense' }),
   rage: status({ name: 'Blind Rage', icon: '👹', type: 'buff', category: 'physical', magnitude: 10, duration: 99, stat: 'attack' }),
   resolve: status({ name: "Captain's Resolve", icon: '⚓', type: 'buff', category: 'physical', magnitude: 8, duration: 99, stat: 'attack' }),
   lastStand: status({ name: 'Last Stand', icon: '🍺', type: 'heal_over_time', category: 'physical', magnitude: 15, duration: 3 }),
@@ -55,7 +54,7 @@ export const HERO_ABILITIES = Object.freeze({
   // Genjo — Rogue / Subtlety
   backstab: ability({ id: 'backstab', name: 'Backstab', description: 'Heavy physical damage to one enemy.', power: 28, cooldown: 2, effects: [damage] }),
   evasion: ability({ id: 'evasion', name: 'Evasion', description: 'Immune to physical damage this round. Acts first.', cooldown: 4, target: 'self', priority: 10, effects: [applies(STATUS.physicalImmunity)] }),
-  shadowVeil: ability({ id: 'shadow_veil', name: 'Shadow Veil', description: 'Immune to magic this round and shrug off harmful magic. Acts first.', cooldown: 4, target: 'self', school: 'shadow', priority: 10, effects: [applies(STATUS.magicalImmunity), CLEANSE_ALL] }),
+  hemorrhage: ability({ id: 'hemorrhage', name: 'Hemorrhage', description: 'Physical damage that leaves the target bleeding.', power: 18, cooldown: 2, effects: [damage, applies(STATUS.bleed)] }),
 
   // Scatter — Ranger / Survival
   venomArrow: ability({ id: 'venom_arrow', name: 'Venom Arrow', description: 'Physical damage plus poison for 3 rounds.', power: 20, cooldown: 3, effects: [damage, applies(STATUS.poison)], animation: 'arrow' }),
@@ -78,7 +77,7 @@ export const HERO_ABILITIES = Object.freeze({
   rally: ability({ id: 'rally', name: 'Rally', description: '+4 defense to every ally for 2 rounds.', cooldown: 4, target: 'all_allies', effects: [applies(STATUS.rally)], animation: 'burst' }),
 
   // Brannoc — Wildheart / Grove
-  rejuvenate: ability({ id: 'rejuvenate', name: 'Rejuvenate', description: 'Heal one ally 12 per round for 3 rounds.', cooldown: 2, target: 'single_ally', school: 'nature', effects: [applies(STATUS.rejuvenation)] }),
+  rejuvenate: ability({ id: 'rejuvenate', name: 'Rejuvenate', description: 'Heal one ally 16 per round for 3 rounds.', cooldown: 2, target: 'single_ally', school: 'nature', effects: [applies(STATUS.rejuvenation)] }),
   entanglingRoots: ability({ id: 'entangling_roots', name: 'Entangling Roots', description: 'Nature damage and -4 speed for 2 rounds.', power: 18, cooldown: 2, school: 'nature', effects: [damage, applies(STATUS.rooted)] }),
   thornBurst: ability({ id: 'thorn_burst', name: 'Thorn Burst', description: 'Nature damage to every enemy.', power: 17, cooldown: 3, target: 'all_enemies', school: 'nature', effects: [damage], animation: 'burst' }),
 

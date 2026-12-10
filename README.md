@@ -28,7 +28,7 @@ Open <http://localhost:8080>. Once the shared server is configured in `web/js/co
 | Play offline | After one visit, the service worker caches the game. Your progress and imported content live in the browser. |
 | Host the shared server (free) | GitHub Pages + Render + MongoDB Atlas: step by step in [docs/Hosting.md](docs/Hosting.md). |
 | Host for friends | Run `npm start` on any machine/VPS (`PORT`, `HOST`, `DATA_DIR`, `STORAGE=sqlite\|json`, `MONGODB_URI` env vars). |
-| Static hosting + separate API | Put `web/` on GitHub Pages/itch.io, run the server elsewhere, and set its address in `web/js/config.js` or **Settings → Community server** (the API sends CORS headers). |
+| Static hosting + separate API | Put `web/` on GitHub Pages/itch.io, run the server elsewhere, and set its address in `web/js/config.js` (the API sends CORS headers). |
 
 ## Features
 

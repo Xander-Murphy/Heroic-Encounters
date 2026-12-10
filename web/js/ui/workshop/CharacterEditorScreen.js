@@ -1,4 +1,4 @@
-import { ratePower } from '../../content/powerBudget.js';
+import { ratePower, TIER_RATIOS } from '../../content/powerBudget.js';
 import { LIMITS } from '../../content/schema.js';
 import { ALL_SCHOOLS, SCHOOL_LABELS } from '../../engine/types.js';
 import { h } from '../dom.js';
@@ -39,21 +39,22 @@ export class CharacterEditorScreen extends EditorScreen {
         portraitPicker({ draft, key: 'portrait', onChange: update }),
         themePicker({ draft, key: 'theme', onChange: update }),
         textField({ label: 'Lore (optional)', draft, key: 'lore', max: LIMITS.lore, multiline: true, onChange: update }),
-      ]),
+      ], { help: this.help('identity') }),
       section('Stats', [
         numberField({ label: 'Health', draft, key: 'health', range: this.healthRange(), onChange: update }),
         numberField({ label: 'Attack', draft, key: 'attack', range: LIMITS.attack, onChange: update, help: 'Each point adds 1% to damage and healing.' }),
         numberField({ label: 'Defense', draft, key: 'defense', range: LIMITS.defense, onChange: update, help: 'Flat reduction to every hit taken.' }),
         numberField({ label: 'Speed', draft, key: 'speed', range: LIMITS.speed, onChange: update, help: 'Higher speed acts earlier in the round.' }),
         selectField({ label: 'Basic attack school', draft, key: 'basicAttackSchool', onChange: update, options: ALL_SCHOOLS.map((school) => ({ value: school, label: SCHOOL_LABELS[school] })) }),
-      ]),
+      ], { help: this.help('stats') }),
       section('Resistances', ALL_SCHOOLS.map((school) => numberField({
         label: SCHOOL_LABELS[school], draft: draft.resistances, key: school, range: LIMITS.resistance, suffix: '%', onChange: update,
-      })), { open: false, description: 'Positive values reduce damage from that school; negative values are weaknesses.' }),
+      })), { part: 'resistances', open: false, description: 'Positive values reduce damage from that school; negative values are weaknesses.', help: this.help('resistances') }),
       ...this.renderExtraSections(),
-      section(`Abilities (${draft.abilities.length}/${LIMITS.abilities[1]})`, [this.#abilityList()], { description: 'Everyone also has a Basic Attack that is always available.' }),
+      section(`Abilities (${draft.abilities.length}/${LIMITS.abilities[1]})`, [this.#abilityList()], { description: 'Everyone also has a Basic Attack that is always available.', help: this.help('abilities') }),
       section('Death rattle (optional)', [this.#deathRattle()], {
         open: Boolean(draft.deathRattle),
+        help: this.help('deathRattle'),
         description: 'Cast automatically, once, when this card dies. It can help (buff allies, hurt enemies) or be a drawback that balances a strong card. It does not fire if that death ends the fight.',
       }),
     ];
@@ -104,7 +105,7 @@ export class CharacterEditorScreen extends EditorScreen {
           onclick: () => { draft.abilities.push(preset.build()); this.rebuild(); },
         }, preset.label))))
       : null;
-    return h('div', { class: 'ability-list wide' }, editors, adder);
+    return h('div', { class: 'ability-list wide', 'data-key': 'abilities' }, editors, adder);
   }
 
   renderPreview(value) {
@@ -118,5 +119,10 @@ export class CharacterEditorScreen extends EditorScreen {
         h('div', { class: 'progress', title: `${rating.score} vs. built-in average ${rating.baseline}` },
           h('div', { style: { width: `${Math.min(100, percentOfBaseline / 2)}%`, background: rating.tier.color } })),
         h('small', { class: 'muted' }, `${percentOfBaseline}% of a typical built-in ${value.kind === 'hero' ? 'hero' : value.rank}. Friends see this label when you share.`)));
+  }
+
+  previewWarnings(value) {
+    if (value.kind !== 'hero' || ratePower(value).ratio <= TIER_RATIOS.strongAbove) return [];
+    return ['Rated above Fair, so it can only enter dungeons made by players. Built-in dungeons take heroes rated Fair or below.'];
   }
 }

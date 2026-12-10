@@ -27,7 +27,7 @@ Exporting a dungeon automatically includes the custom enemies it uses. Built-in 
 
 ## Definitions
 
-**Hero** — `id`, `kind: "hero"`, `name`, `className`, `specialization`, `role` (damage/tank/healer/support), `portrait` (emoji), `theme`, `lore`, `health` 1–500, `attack` 0–60, `defense` 0–20, `speed` 1–20, `resistances` (school → −50…75 %), `basicAttackSchool`, `abilities` (1–4).
+**Hero** — `id`, `kind: "hero"`, `name`, `className`, `specialization`, `role` (damage/tank/healer/support/hybrid; the Workshop sets it from the abilities, see `content/heroRole.js`), `portrait` (emoji), `theme`, `lore`, `health` 1–500, `attack` 0–60, `defense` 0–20, `speed` 1–20, `resistances` (school → −50…75 %), `basicAttackSchool`, `abilities` (1–4).
 
 **Enemy** — same character fields plus `rank` (minion/elite/boss; bosses up to 999 health), `enemyType` (physical/caster), `behavior` (random/aggressive/support/cunning), and for bosses `phases` (up to 3): `{ atHealthPercent, message, status }`.
 

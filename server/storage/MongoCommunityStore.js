@@ -63,6 +63,7 @@ export class MongoCommunityStore extends CommunityStore {
       this.installDays.createIndex({ installId: 1, day: 1 }, { unique: true }),
       this.users.createIndex({ usernameKey: 1 }, { unique: true }),
       this.sessions.createIndex({ expiresAt: 1 }),
+      this.sessions.createIndex({ userId: 1 }),
     ]);
   }
 
@@ -171,9 +172,20 @@ export class MongoCommunityStore extends CommunityStore {
     return fromUser(await this.users.findOne({ _id: id }));
   }
 
+  async updateUserCredentials(id, changes) {
+    const set = {};
+    if (changes.passwordHash !== undefined) set.passwordHash = changes.passwordHash;
+    if (changes.recoveryHash !== undefined) set.recoveryHash = changes.recoveryHash;
+    await this.users.updateOne({ _id: id }, { $set: set });
+  }
+
   async createSession(session) {
     const { tokenHash, ...rest } = session;
     await this.sessions.insertOne({ _id: tokenHash, ...rest });
+  }
+
+  async deleteSessionsForUser(userId) {
+    await this.sessions.deleteMany({ userId });
   }
 
   async getSession(tokenHash) {

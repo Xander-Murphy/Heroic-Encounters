@@ -100,6 +100,16 @@ export class ApiClient {
     return this.#request('POST', '/api/auth/login', { username, password });
   }
 
+  /** Set a new password with the recovery code. Returns { token, user, recoveryCode } (a new code). */
+  resetPassword(username, recoveryCode, password) {
+    return this.#request('POST', '/api/auth/reset', { username, recoveryCode, password });
+  }
+
+  /** Replace the account's recovery code. Needs the password. Returns { recoveryCode }. */
+  newRecoveryCode(password) {
+    return this.#request('POST', '/api/me/recovery-code', { password });
+  }
+
   logout() {
     return this.#request('POST', '/api/auth/logout', {});
   }
