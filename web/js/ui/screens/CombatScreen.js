@@ -18,7 +18,7 @@ import { COMBAT_GUIDE } from './screenGuides.js';
  * column holds only the battle log. Shorter windows keep the orders in the side column.
  * combat.css stages the rest of the layout by height below this.
  */
-const ROOMY_QUERY = '(min-height: 1175px) and (min-width: 901px)';
+const ROOMY_QUERY = '(min-height: 1215px) and (min-width: 901px)'; // below this the roomy layout scrolled a little
 
 /**
  * The fight. Turns clicks and key presses into Combat calls (the role the

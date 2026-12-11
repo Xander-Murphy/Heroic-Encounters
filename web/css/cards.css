@@ -67,6 +67,7 @@
 }
 .tcg-ability { display: flex; gap: 6px; align-items: center; text-align: left; }
 .tcg-ability .pips { font-size: 7px; letter-spacing: 1px; color: var(--frame); min-width: 30px; }
+.tcg-ability .pips.cooldown-left { font-size: 10px; line-height: 1; letter-spacing: 0; font-weight: bold; white-space: nowrap; }
 .tcg-ability .ability-name { flex: 1; font-weight: bold; line-height: 1.2; }
 .tcg-ability b { font-size: 14px; }
 .tcg-ability.cooling { opacity: 0.45; }
@@ -75,6 +76,12 @@
 /* Effects strip between the name ribbon and the health bar; a fixed height keeps the bars level along a row */
 .tcg-status { position: relative; z-index: 2; height: 16px; margin: 1px 10px 0; font-size: 12px; line-height: 16px; letter-spacing: 1px; white-space: nowrap; overflow: hidden; }
 .tcg-textbox .planned-action { color: #7a4a00; font-weight: bold; font-size: 12px; line-height: 1.25; }
+/* In a fight every card keeps room for two lines of orders or intent, filled or not, so queuing
+   an action never makes a card (and the battlefield) taller; longer text is cut off (full text on hover) */
+.combat-main .planned-action {
+  flex: none; height: 2.5em; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
 .tcg-race {
   position: absolute; bottom: -11px; left: 50%; transform: translateX(-50%); white-space: nowrap;
   padding: 2px 16px; font-weight: bold; font-size: 12px; border: 2px solid var(--frame); border-radius: 4px;

@@ -116,7 +116,7 @@ main:has(> .screen-combat) { max-width: 1680px; }
  *   950px+    title line and labels back on top (above); full cards
  *   840-949   full cards, title in the left gap
  *   under 840 compact cards with shorter portraits (here), flatter still under 770
- * and from ROOMY_QUERY in CombatScreen.js (1175px+) the orders go back under the cards too.
+ * and from ROOMY_QUERY in CombatScreen.js (1215px+) the orders go back under the cards too.
  */
 @media (height < 840px) and (min-width: 521px) {
   .combat-main .tcg-card { flex-basis: 190px; width: 190px; min-height: 270px; padding: 10px 10px 24px; margin: 10px 6px 16px; font-size: 12px; }
@@ -163,7 +163,11 @@ main:has(> .screen-combat) { max-width: 1680px; }
 
 /* Roomy windows (set by CombatScreen from ROOMY_QUERY): main's original layout, the orders in a
    panel under the cards and the side column all battle log */
-.roomy .action-panel { background: var(--card-background); border: 2px solid var(--border); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0; }
+.roomy .action-panel {
+  background: var(--card-background); border: 2px solid var(--border); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0;
+  /* As tall as while choosing (title, abilities, hint), so it doesn't shrink once everyone has orders and grow back next round */
+  min-height: 126px; display: flex; flex-direction: column; justify-content: center;
+}
 .roomy .action-panel h2 { margin: 4px 0 8px; font-size: 1.3rem; }
 .roomy .ability-list { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .roomy .ability-list .ability-btn { width: auto; }

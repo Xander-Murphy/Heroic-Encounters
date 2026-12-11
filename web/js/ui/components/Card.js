@@ -57,7 +57,7 @@ function tooltipContent(character) {
 
 /**
  * @param {import('../../engine/Character.js').Character} character
- * @param {object} options { classes, onClick, plannedText, footer, badge, locked, lockText, title }
+ * @param {object} options { classes, onClick, plannedText (null: no line; '': an empty line), footer, badge, locked, lockText, title }
  */
 export function characterCard(character, options = {}) {
   const theme = themeFor(character);
@@ -69,8 +69,11 @@ export function characterCard(character, options = {}) {
   const statClass = (value, base) => (value > base ? 'up' : value < base ? 'down' : '');
 
   const abilityRows = character.abilities.map((ability) => h('div', { class: ['tcg-ability', ability.currentCooldown > 0 && 'cooling'] },
-    h('span', { class: 'pips', title: `Cooldown ${ability.cooldown}` }, '●'.repeat(ability.cooldown)),
-    h('span', { class: 'ability-name' }, ability.name, ability.currentCooldown > 0 ? ` ⏳${ability.currentCooldown}` : ''),
+    // While cooling down, the rounds left replace the pips, so the name's line (and the card's height) never changes
+    ability.currentCooldown > 0
+      ? h('span', { class: 'pips cooldown-left', title: `Ready in ${ability.currentCooldown} round${ability.currentCooldown === 1 ? '' : 's'}` }, `⏳${ability.currentCooldown}`)
+      : h('span', { class: 'pips', title: `Cooldown ${ability.cooldown}` }, '●'.repeat(ability.cooldown)),
+    h('span', { class: 'ability-name' }, ability.name),
     h('b', {}, ability.isSupportive && ability.power ? `+${ability.power}` : (ability.power || ''))));
   if (!abilityRows.length) {
     abilityRows.push(h('div', { class: 'tcg-ability' }, h('span', { class: 'pips' }), h('span', { class: 'ability-name' }, 'Basic Attack'), h('b', {}, character.basicAttack.power)));
@@ -107,7 +110,8 @@ export function characterCard(character, options = {}) {
   h('div', { class: ['health-bar', !character.isHero && 'enemy'] }, h('div', { style: { width: `${healthPercent}%` } })),
   h('div', { class: 'tcg-textbox' },
     abilityRows,
-    options.plannedText ? h('div', { class: 'planned-action' }, options.plannedText) : null,
+    // An empty string still draws the line (combat cards keep its room, so giving an order doesn't grow the card)
+    options.plannedText != null ? h('div', { class: 'planned-action', title: options.plannedText || null }, options.plannedText) : null,
     options.footer ?? null),
   h('div', { class: 'tcg-race' }, character.typeLine),
   h('div', { class: ['tcg-badge', 'attack', statClass(attack, character.attack)], title: 'Attack (scales damage and healing)' }, attack),
