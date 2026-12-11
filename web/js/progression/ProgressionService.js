@@ -124,7 +124,7 @@ export class ProgressionService {
   recordRunStart(run) {
     this.profile.incrementStat('runsStarted');
     this.#save();
-    this.events?.emit('run.started', { dungeonId: run.dungeon.id, daily: Boolean(run.tags.daily), heroIds: run.party.map((hero) => hero.contentId) });
+    this.events?.emit('run.started', { dungeonId: run.dungeon.id, daily: Boolean(run.tags.daily), tutorial: Boolean(run.tags.tutorial), heroIds: run.party.map((hero) => hero.contentId) });
   }
 
   recordEncounter(enemies) {
@@ -181,7 +181,7 @@ export class ProgressionService {
 
     this.events?.emit('run.finished', {
       dungeonId: run.dungeon.id, won, reachedBoss: run.reachedBoss, rounds: stats.rounds,
-      heroesLost: run.heroesLost(), daily: Boolean(run.tags.daily),
+      heroesLost: run.heroesLost(), daily: Boolean(run.tags.daily), tutorial: Boolean(run.tags.tutorial),
     });
     this.#settle(report);
     return report;

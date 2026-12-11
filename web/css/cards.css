@@ -50,13 +50,13 @@
 }
 .tcg-portrait span { font-size: 60px; line-height: 1; filter: drop-shadow(0 3px 2px #0006); }
 .tcg-ribbon {
-  position: relative; z-index: 2; margin: -16px -8px 0; padding: 6px 18px; font-weight: bold; font-size: 16px;
+  position: relative; z-index: 2; margin: -16px -8px 0; padding: 3px 18px; font-weight: bold; font-size: 16px;
   background: linear-gradient(#f3e8c4, #d8c690); text-shadow: 0 1px 0 #fff8;
   clip-path: polygon(0 0, 100% 0, 97% 50%, 100% 100%, 0 100%, 3% 50%);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .tcg-card .health-bar {
-  position: relative; z-index: 2; height: 14px; margin: 5px 14px -10px;
+  position: relative; z-index: 2; height: 14px; margin: 1px 14px -10px;
   border: 2px solid var(--frame); border-radius: 8px; background: #000b; box-shadow: 0 2px 3px #0006; overflow: hidden;
 }
 .health-bar > div { height: 100%; background: var(--green); transition: width 0.4s ease; }
@@ -67,13 +67,21 @@
 }
 .tcg-ability { display: flex; gap: 6px; align-items: center; text-align: left; }
 .tcg-ability .pips { font-size: 7px; letter-spacing: 1px; color: var(--frame); min-width: 30px; }
+.tcg-ability .pips.cooldown-left { font-size: 10px; line-height: 1; letter-spacing: 0; font-weight: bold; white-space: nowrap; }
 .tcg-ability .ability-name { flex: 1; font-weight: bold; line-height: 1.2; }
 .tcg-ability b { font-size: 14px; }
 .tcg-ability.cooling { opacity: 0.45; }
 .tcg-ability.death-rattle { margin-top: 2px; padding-top: 3px; border-top: 1px dashed var(--frame); font-style: italic; }
 .tcg-ability.death-rattle .pips { font-size: 12px; letter-spacing: 0; }
-.tcg-status { font-size: 14px; min-height: 18px; letter-spacing: 2px; }
+/* Effects strip between the name ribbon and the health bar; a fixed height keeps the bars level along a row */
+.tcg-status { position: relative; z-index: 2; height: 16px; margin: 1px 10px 0; font-size: 12px; line-height: 16px; letter-spacing: 1px; white-space: nowrap; overflow: hidden; }
 .tcg-textbox .planned-action { color: #7a4a00; font-weight: bold; font-size: 12px; line-height: 1.25; }
+/* In a fight every card keeps room for two lines of orders or intent, filled or not, so queuing
+   an action never makes a card (and the battlefield) taller; longer text is cut off (full text on hover) */
+.combat-main .planned-action {
+  flex: none; height: 2.5em; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
 .tcg-race {
   position: absolute; bottom: -11px; left: 50%; transform: translateX(-50%); white-space: nowrap;
   padding: 2px 16px; font-weight: bold; font-size: 12px; border: 2px solid var(--frame); border-radius: 4px;

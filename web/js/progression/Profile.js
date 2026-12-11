@@ -38,6 +38,8 @@ export const defaultProfileData = () => ({
   daily: { wins: {}, streak: 0, best: 0, lastWinKey: null },
   playDays: [], // date keys the game was opened on (kept to the last 60)
   seenHeroes: [], // unlocked heroes the player has been told about
+  tutorialPromptedAt: 0, // when the tutorial pop-up was shown, so it appears once (see Onboarding.js)
+  toursDone: {}, // tour id ('armory', 'daily', 'workshop', 'community') → when it was finished or skipped, so each runs once (see Onboarding.js)
 });
 
 /**

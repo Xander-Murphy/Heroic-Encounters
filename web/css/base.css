@@ -157,7 +157,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 16px; outline: none; }
 .header-signin { padding: 4px 10px; margin: 0; font: 600 0.85rem var(--font-ui); white-space: nowrap; }
 
 .screen-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px; margin-bottom: 8px; }
-.screen-header h1 { margin-bottom: 2px; }
+.screen-header h1 { margin-bottom: 2px; width: fit-content; } /* as wide as the title, so a tour hint can sit just right of it */
 .header-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid var(--border); margin: 12px 0; }
@@ -261,3 +261,10 @@ dialog.modal::backdrop { background: #000a; }
   .server-status::first-letter { font-size: 0.9rem; }
   .header-signin .signin-label { display: none; }
 }
+.nav-btn[hidden] { display: none; }
+/* A menu item waiting for a level (see Onboarding.js): dimmed, with "🔒 Lv N" */
+.nav-btn.locked { opacity: 0.6; }
+.nav-lock { font-size: 0.72rem; padding: 1px 5px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.nav-lock[hidden] { display: none; }
+/* Buttons in a tutorial bubble (see components/CoachHint.js) */
+.coach-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; }

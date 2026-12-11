@@ -6,11 +6,15 @@ import { characterCard } from '../components/Card.js';
 import { heroLevelLine, openTrainingDialog, trainButton } from '../components/TrainingDialog.js';
 import { tabsWithHelp } from '../components/Guide.js';
 import { emptyState, tabs } from '../components/widgets.js';
+import { coachBubble, followCoachHint, placeCoachHint } from '../components/CoachHint.js';
 import { ARMORY_GUIDE } from './screenGuides.js';
 
 /**
  * Hero levels and skill points: every hero the player can use, with a Train
  * button. One tab for the built-in heroes, one for created and imported ones.
+ *
+ * On the first visit, a short tour (Onboarding.js ARMORY_HINTS) walks
+ * through training one hero; leaving the Armory ends it.
  */
 export class ArmoryScreen extends Screen {
   static nav = 'armory';
@@ -18,8 +22,72 @@ export class ArmoryScreen extends Screen {
   static guide = ARMORY_GUIDE;
 
   enter() {
-    this.tab = this.params.tab ?? 'base';
+    const { onboarding } = this.services;
+    if (onboarding.shouldTourArmory) onboarding.startArmoryTour();
+    this.tab = onboarding.armoryTourActive ? 'base' : (this.params.tab ?? 'base');
     this.listen('content.imported', () => this.refresh());
+    if (onboarding.armoryTourActive) {
+      this.tourHeroId = this.#heroToTrain();
+      const onResize = () => placeCoachHint(this.root, this.root);
+      window.addEventListener('resize', onResize);
+      this.disposers.push(() => window.removeEventListener('resize', onResize), () => onboarding.endArmoryTour());
+    }
+  }
+
+  /** After every redraw, move the tour's hint (if any) next to the hero it's about. */
+  refresh() {
+    const root = super.refresh();
+    followCoachHint(this.root);
+    return root;
+  }
+
+  /** The built-in hero with the most skill points waiting (the tour trains them). */
+  #heroToTrain() {
+    const { library, progression, profile } = this.services;
+    const heroes = progression.availableHeroes().filter((hero) => library.meta(hero.id).source === ContentSource.CORE);
+    return heroes.reduce((best, hero) => (profile.unspentPoints(hero.id) > profile.unspentPoints(best.id) ? hero : best), heroes[0])?.id;
+  }
+
+  #tourContext(heroId, dialogOpen) {
+    return { heroName: this.services.library.get(heroId).name, unspent: this.services.profile.unspentPoints(heroId), dialogOpen };
+  }
+
+  /** The tour's hint on the Armory itself, beside the hero to train. */
+  #tourHint() {
+    const { onboarding } = this.services;
+    if (!this.tourHeroId || this.tab !== 'base' || this.dialogOpen) return null;
+    const hint = onboarding.armoryHint(this.#tourContext(this.tourHeroId, false));
+    if (!hint) return null;
+    // Beside the hero's card, level with its Train button, so the page needn't scroll (below it when there's no room)
+    const cell = `.roster-cell[data-hero="${this.tourHeroId}"]`;
+    return coachBubble({ ...hint, selector: `${cell} .hero-progress button`, side: 'right', beside: cell }, () => {
+      onboarding.dismissArmoryHint(hint.id);
+      this.refresh();
+    });
+  }
+
+  /** Training dialog options: during the tour, its hint and progress. */
+  #dialogOptions(heroId) {
+    const { onboarding } = this.services;
+    if (!onboarding.armoryTourActive) return {};
+    return {
+      hint: ({ refresh }) => {
+        const hint = onboarding.armoryHint(this.#tourContext(heroId, true));
+        return hint ? coachBubble({ ...hint, inline: true, side: 'above' }, () => { onboarding.dismissArmoryHint(hint.id); refresh(); }) : null;
+      },
+      // The page's own hint goes while the dialog is open (the dialog has its own)
+      onOpen: () => {
+        this.dialogOpen = true;
+        this.root.querySelector('.coach-hint')?.remove();
+      },
+      onTrain: () => onboarding.armoryEvent({ type: 'statTrained' }),
+    };
+  }
+
+  /** After the training dialog closes: the page's hint can come back. */
+  #dialogClosed() {
+    this.dialogOpen = false;
+    this.refresh();
   }
 
   render() {
@@ -46,18 +114,19 @@ export class ArmoryScreen extends Screen {
           ? h('div', { class: 'card-grid' }, own.map((hero) => this.#heroCell(hero)))
           : emptyState('🛠️', 'No created or imported heroes yet', 'Heroes you make in the Workshop or import from friends level up too.',
             h('button', { onclick: () => this.app.navigate('edit-hero') }, 'Create a hero')),
+      this.#tourHint(),
     ];
   }
 
   #heroCell(definition) {
     const { progression, profile } = this.services;
-    return h('div', { class: 'roster-cell' },
+    return h('div', { class: 'roster-cell', dataset: { hero: definition.id } },
       characterCard(progression.createHero(definition.id), {
-        onClick: () => openTrainingDialog(this.app, definition.id).then(() => this.refresh()),
+        onClick: () => openTrainingDialog(this.app, definition.id, this.#dialogOptions(definition.id)).then(() => this.#dialogClosed()),
         title: `Train ${definition.name}`,
       }),
       h('div', { class: 'hero-progress' },
         heroLevelLine(profile, definition.id),
-        trainButton(this.app, definition.id, () => this.refresh())));
+        trainButton(this.app, definition.id, () => this.#dialogClosed(), this.#dialogOptions(definition.id))));
   }
 }

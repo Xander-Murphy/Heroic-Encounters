@@ -7,6 +7,8 @@ import { Modal } from '../components/Modal.js';
 import { definitionPreview, openShareDialog } from '../components/ShareDialogs.js';
 import { tabsWithHelp } from '../components/Guide.js';
 import { emptyState, tabs } from '../components/widgets.js';
+import { followCoachHint, placeCoachHint, tourBubble } from '../components/CoachHint.js';
+import { EDITOR_TOURS } from '../../progression/Onboarding.js';
 import { WORKSHOP_GUIDE } from './screenGuides.js';
 
 const KINDS = [
@@ -15,7 +17,10 @@ const KINDS = [
   { id: 'dungeon', label: 'Dungeons', single: 'dungeon', icon: '🏰', editor: 'edit-dungeon' },
 ];
 
-/** Everything the player made or imported, with create / edit / remix / share / delete. */
+/**
+ * Everything the player made or imported, with create / edit / remix / share /
+ * delete. The first visit gets a short tour (Onboarding.js WORKSHOP_TOUR).
+ */
 export class WorkshopScreen extends Screen {
   static nav = 'workshop';
   static title = 'Workshop';
@@ -24,6 +29,54 @@ export class WorkshopScreen extends Screen {
   enter() {
     this.kind = this.params.kind ?? 'hero';
     this.disposers.push(this.services.library.subscribe(() => this.refresh()));
+    const onResize = () => placeCoachHint(this.root, this.root);
+    window.addEventListener('resize', onResize);
+    this.disposers.push(() => window.removeEventListener('resize', onResize));
+  }
+
+  /** After every redraw, move the tour's hint (if any) beside what it describes. */
+  refresh() {
+    const root = super.refresh();
+    followCoachHint(this.root);
+    return root;
+  }
+
+  #tourHint(kind, hasItems) {
+    return tourBubble({
+      onboarding: this.services.onboarding,
+      tour: 'workshop',
+      context: { hasItems, kind: kind.single },
+      anchors: {
+        title: '.screen-workshop .screen-header h1',
+        new: '.screen-workshop .workshop-new',
+        tabs: '.screen-workshop .tabs',
+        start: hasItems ? '.workshop-item .actions button' : '.screen-workshop .remix-builtin',
+      },
+      refresh: () => this.refresh(),
+      actions: (step) => (this.#remixesForTour(kind, hasItems) && step.id === 'workshop-start'
+        ? [{ label: `🎨 Remix ${EDITOR_TOURS[kind.id].short}`, onClick: () => this.#remixForTour(kind) }] : []),
+    });
+  }
+
+  /** Whether the Workshop tour is on its last step with this tab empty, where Remix starts the guided remix. */
+  #remixesForTour(kind, hasItems) {
+    const { onboarding } = this.services;
+    return !hasItems && onboarding.tourStep('workshop', { hasItems, kind: kind.single })?.id === 'workshop-start';
+  }
+
+  /** New: the first time, the editor's guided tour on a remix (Onboarding.js EDITOR_TOURS); after that, a blank form. */
+  #openNew(kind) {
+    if (this.services.onboarding.editorTourWaiting(kind.id)) this.#remixForTour(kind);
+    else this.app.navigate(kind.editor);
+  }
+
+  /** Remixes this kind's built-in (EDITOR_TOURS) and walks through its editor; ends the Workshop tour if it's running. */
+  #remixForTour(kind) {
+    const { onboarding } = this.services;
+    const { tour, remixOf } = EDITOR_TOURS[kind.id];
+    if (onboarding.tourAvailable('workshop')) onboarding.endTour('workshop');
+    onboarding.startTour(tour);
+    this.app.navigate(kind.editor, { remixOf });
   }
 
   render() {
@@ -33,8 +86,8 @@ export class WorkshopScreen extends Screen {
 
     return [
       screenHeader(['Workshop', this.help('create')], 'Design your own heroes, enemies and dungeons. Everything is saved in this browser and works offline.', this.guideActions()),
-      h('div', { class: 'row-left' },
-        KINDS.map((entry) => h('button', { class: entry.id === this.kind ? 'primary' : '', onclick: () => this.app.navigate(entry.editor) }, `${entry.icon} New ${entry.single}`))),
+      h('div', { class: 'row-left workshop-new' },
+        KINDS.map((entry) => h('button', { class: entry.id === this.kind ? 'primary' : '', onclick: () => this.#openNew(entry) }, `${entry.icon} New ${entry.single}`))),
       tabsWithHelp(tabs(KINDS.map((entry) => ({
         id: entry.id, label: entry.label, count: library.list(entry.id).filter((definition) => !library.isCore(definition.id)).length,
       })), this.kind, (id) => { this.kind = id; this.refresh(); }), this.help('items')),
@@ -45,8 +98,9 @@ export class WorkshopScreen extends Screen {
             ? 'A dungeon is a few waves of enemies and a boss. Use built-in enemies or your own creations.'
             : `Start from scratch or remix a built-in ${kind.single} to learn how they work.`,
           h('div', { class: 'row' },
-            h('button', { class: 'primary', onclick: () => this.app.navigate(kind.editor) }, `Create a ${kind.single}`),
-            h('button', { onclick: () => this.#pickTemplate(kind) }, 'Remix a built-in one'))),
+            h('button', { class: 'primary', onclick: () => this.#openNew(kind) }, `Create a ${kind.single}`),
+            h('button', { class: 'remix-builtin', onclick: () => (this.#remixesForTour(kind, false) ? this.#remixForTour(kind) : this.#pickTemplate(kind)) }, 'Remix a built-in one'))),
+      this.#tourHint(kind, items.length > 0),
     ];
   }
 

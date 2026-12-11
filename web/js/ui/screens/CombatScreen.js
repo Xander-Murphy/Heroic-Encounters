@@ -3,6 +3,7 @@ import { scaleByAttack } from '../../engine/effects/AbilityEffect.js';
 import { resolverFor } from '../../engine/targeting.js';
 import { isFriendlyTarget, SCHOOL_LABELS } from '../../engine/types.js';
 import { h } from '../dom.js';
+import { coachBubble, placeCoachHint } from '../components/CoachHint.js';
 import { Screen } from '../Screen.js';
 import { abilityDetails, characterCard } from '../components/Card.js';
 import { CombatLog } from '../components/CombatLog.js';
@@ -10,6 +11,14 @@ import { Modal } from '../components/Modal.js';
 import { attachTooltip } from '../components/Tooltip.js';
 import { SCHOOL_ICONS } from '../themes.js';
 import { COMBAT_GUIDE } from './screenGuides.js';
+
+/**
+ * Windows at least this tall (and not one column) have room for everything at full size,
+ * so the orders go back under the cards, as on a large screen they always were, and the side
+ * column holds only the battle log. Shorter windows keep the orders in the side column.
+ * combat.css stages the rest of the layout by height below this.
+ */
+const ROOMY_QUERY = '(min-height: 1215px) and (min-width: 901px)'; // below this the roomy layout scrolled a little
 
 /**
  * The fight. Turns clicks and key presses into Combat calls (the role the
@@ -39,6 +48,23 @@ export class CombatScreen extends Screen {
     const onKey = (event) => this.#onKey(event);
     document.addEventListener('keydown', onKey);
     this.disposers.push(() => document.removeEventListener('keydown', onKey));
+
+    // Move the orders when the window crosses the height where everything fits under the cards
+    this.roomyQuery = window.matchMedia(ROOMY_QUERY);
+    const onRoomyChange = () => this.refresh();
+    this.roomyQuery.addEventListener('change', onRoomyChange);
+    this.disposers.push(() => this.roomyQuery.removeEventListener('change', onRoomyChange));
+
+    const onResize = () => this.#placeHint();
+    window.addEventListener('resize', onResize);
+    this.disposers.push(() => window.removeEventListener('resize', onResize));
+  }
+
+  /** After every redraw, move the tutorial hint (if any) next to what it describes. */
+  refresh() {
+    const root = super.refresh();
+    requestAnimationFrame(() => this.#placeHint());
+    return root;
   }
 
   get combat() {
@@ -51,28 +77,46 @@ export class CombatScreen extends Screen {
     }
     const { run, combat } = this;
     const modifiers = run.modifiers.map((modifier) => h('span', { class: 'pill pill-info', title: modifier.description }, modifier.label));
+    const hint = this.#currentHint();
+    // The Execute hint sits in the page, just above the button, where the action panel would be
+    const inlineHint = hint?.anchor === 'execute';
 
-    return h('div', { class: ['combat-layout', this.animating && 'animating'] },
+    // Orders: the selected hero's actions, the turn order and Execute. In a roomy window they sit
+    // under the cards; otherwise the battlefield holds only the cards, so both rows fit without
+    // scrolling, and the orders share the side column (pinned to the window's height) with the log.
+    const roomy = this.roomyQuery?.matches ?? false;
+    const orders = [
+      this.#actionPanel(),
+      this.#turnOrder(),
+      inlineHint ? this.#hintBubble(hint, { inline: true }) : null,
+      h('div', { class: 'execute-row' }, h('button', {
+        class: 'primary big execute',
+        'data-focus-key': 'execute',
+        disabled: !combat.isReadyToResolve() || this.animating,
+        onclick: () => this.#executeRound(),
+      }, this.animating ? 'Resolving…' : 'Execute Round ⏎')),
+    ];
+
+    return h('div', { class: ['combat-layout', roomy && 'roomy', this.animating && 'animating'] },
       h('div', { class: 'combat-main' },
         h('div', { class: 'combat-head' },
-          h('div', {},
-            h('h1', {}, `${run.dungeon.icon} ${run.dungeon.name}`),
-            h('div', { class: 'muted' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : '', ' ', modifiers)),
+          h('h1', {}, h('span', { class: 'dungeon-icon', 'aria-hidden': 'true' }, run.dungeon.icon), h('span', { class: 'dungeon-name' }, run.dungeon.name)),
+          h('span', { class: 'muted combat-meta' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : '', ' ', modifiers),
           h('div', { class: 'header-actions' }, this.guideActions(), h('button', { class: 'ghost', onclick: () => this.#retreat(), disabled: this.animating }, '🏳️ Retreat'))),
-        h('h2', { class: 'row-label' }, 'Enemies'),
-        h('div', { class: 'card-row enemy-row', onkeydown: (event) => this.#onArrow(event) }, combat.enemies.map((enemy) => this.#enemyCard(enemy))),
-        h('h2', { class: 'row-label' }, 'Your party'),
-        h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero))),
-        this.#actionPanel(),
-        this.#turnOrder(),
-        h('div', { class: 'row' }, h('button', {
-          class: 'primary big execute',
-          'data-focus-key': 'execute',
-          disabled: !combat.isReadyToResolve() || this.animating,
-          onclick: () => this.#executeRound(),
-        }, this.animating ? 'Resolving…' : 'Execute Round ⏎')),
+        // Each row's label sits in the empty space to its left rather than on a line of its own
+        h('section', { class: 'battle-row' },
+          h('h2', { class: 'row-label' }, 'Enemies'),
+          h('div', { class: 'card-row enemy-row', onkeydown: (event) => this.#onArrow(event) }, combat.enemies.map((enemy) => this.#enemyCard(enemy)))),
+        h('section', { class: 'battle-row' },
+          h('h2', { class: 'row-label' }, 'Your party'),
+          h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero)))),
+        roomy ? orders : null,
         this.interlude ? this.#interludeOverlay() : null),
-      h('aside', { class: 'combat-side' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()));
+      h('aside', { class: 'combat-side' },
+        h('div', { class: 'side-log' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()),
+        roomy ? null : h('div', { class: 'side-orders' }, orders)),
+      // Floats over the whole layout, since what it points at may be in the side column
+      hint && !inlineHint ? this.#hintBubble(hint) : null);
   }
 
   // --- Cards -------------------------------------------------------------------
@@ -103,12 +147,67 @@ export class CombatScreen extends Screen {
     });
   }
 
+  // --- Tutorial hints (which hint, and when it's done, is up to Onboarding.js) ---------
+
+  #hintContext() {
+    const { combat } = this;
+    const hero = this.selected;
+    const enemy = combat.enemies.find((candidate) => candidate.isAlive() && combat.actionFor(candidate));
+    return {
+      heroName: hero?.name ?? null,
+      heroRole: hero?.role ?? null,
+      choosingAbility: Boolean(hero && !this.pending),
+      choosingTarget: Boolean(this.pending),
+      friendlyTarget: Boolean(this.pending && isFriendlyTarget(this.pending.target)),
+      readyToResolve: !hero && combat.isReadyToResolve(),
+      enemyName: enemy?.name ?? null,
+      enemyUid: enemy?.uid ?? null,
+      intent: enemy ? combat.actionFor(enemy).describe() : null,
+      bossFight: this.run.isBossWave,
+    };
+  }
+
+  /** The hint to show now, with the selector of what it points at, or null. */
+  #currentHint() {
+    if (!this.run.tags.tutorial || this.animating || this.interlude || this.combat.isOver()) return null;
+    const context = this.#hintContext();
+    const hint = this.services.onboarding.combatHint(context);
+    if (!hint) return null;
+    const anchors = {
+      intent: [`.enemy-row .tcg-card[data-uid="${context.enemyUid}"]`, 'below'],
+      abilities: ['.action-panel .ability-list', 'above'],
+      target: context.friendlyTarget ? ['.team-row .ally-target', 'above'] : ['.enemy-row .targetable', 'below'],
+      execute: ['.execute', 'above'],
+    };
+    const [selector, side] = anchors[hint.anchor];
+    return { ...hint, selector, side };
+  }
+
+  /** A floating hint (placed beside its anchor by #placeHint), or an `inline` one that sits in the page. */
+  #hintBubble(hint, { inline = false } = {}) {
+    return coachBubble({ ...hint, inline }, () => {
+      this.services.onboarding.dismissHint(hint.id);
+      this.focusAfterRefresh = this.#focusTarget();
+      this.refresh();
+    });
+  }
+
+  #placeHint() {
+    placeCoachHint(this.root, this.root.querySelector('.combat-layout'));
+  }
+
+  #tutorialEvent(event) {
+    if (this.run.tags.tutorial) this.services.onboarding.combatEvent(event);
+  }
+
   // --- Choosing actions ----------------------------------------------------------
 
   #actionPanel() {
     const hero = this.selected;
     if (this.combat.isOver()) return null;
     if (!hero) {
+      // The tutorial's Execute hint says the same thing, so the box would only repeat it
+      if (this.#currentHint()?.anchor === 'execute') return null;
       return h('div', { class: 'action-panel' }, h('p', { class: 'hint' },
         this.combat.isReadyToResolve() ? 'Everyone has orders. Press Execute Round (or Enter). Click a hero to change their action.' : 'Click a hero to give them orders.'));
     }
@@ -140,7 +239,7 @@ export class CombatScreen extends Screen {
 
     return h('div', { class: 'action-panel' },
       h('h2', {}, `${hero.portrait} ${hero.name}'s turn`),
-      h('div', { class: 'row' }, buttons),
+      h('div', { class: 'ability-list' }, buttons),
       h('p', { class: 'hint' }, hint, this.pending ? h('button', { class: 'link', onclick: () => this.#cancelTarget() }, ' Cancel (Esc)') : null));
   }
 
@@ -196,6 +295,7 @@ export class CombatScreen extends Screen {
   #chooseAbility(ability) {
     const hero = this.selected;
     if (!hero?.canUse(ability) || this.animating) return;
+    this.#tutorialEvent({ type: 'abilityChosen', role: hero.role, bossFight: this.run.isBossWave });
     const resolver = resolverFor(ability.target);
     if (!resolver.requiresChoice) {
       this.#queue(ability, resolver.resolve(hero, this.combat.battlefield));
@@ -212,7 +312,9 @@ export class CombatScreen extends Screen {
   }
 
   #chooseTarget(target) {
-    if (this.pending) this.#queue(this.pending, [target]);
+    if (!this.pending) return;
+    this.#tutorialEvent({ type: 'targetChosen' });
+    this.#queue(this.pending, [target]);
   }
 
   #queue(ability, targets) {
@@ -250,6 +352,7 @@ export class CombatScreen extends Screen {
   async #executeRound() {
     const { combat, run } = this;
     if (this.animating || !combat.isReadyToResolve()) return;
+    this.#tutorialEvent({ type: 'roundExecuted' });
     this.animating = true;
     this.selected = null;
     this.pending = null;
@@ -300,11 +403,13 @@ export class CombatScreen extends Screen {
   #interludeOverlay() {
     const { run } = this;
     const next = run.waveIndex + 1 === run.dungeon.waves.length ? 'The boss awaits…' : `Wave ${run.waveIndex + 2} is next.`;
+    const tutorial = run.tags.tutorial ? this.services.onboarding.tutorialInterlude(this.services.library.get(run.dungeon.boss)?.name ?? 'the boss') : null;
     return h('div', { class: 'interlude', role: 'dialog', 'aria-label': 'Wave cleared' },
       h('div', { class: 'interlude-box' },
-        h('h2', {}, `${run.waveLabel.split(' of ')[0]} cleared!`),
+        h('h2', {}, tutorial?.title ?? `${run.waveLabel.split(' of ')[0]} cleared!`),
+        tutorial ? h('p', {}, tutorial.text) : null,
         h('p', {}, run.modifiers.some((modifier) => modifier.restPercent(1) === 0) ? 'No respite: your heroes press on without healing.' : `Survivors catch their breath and recover ${this.interlude.rest}% health.`),
-        h('p', { class: 'muted' }, next),
+        tutorial ? null : h('p', { class: 'muted' }, next),
         h('button', {
           class: 'primary big',
           autofocus: true,

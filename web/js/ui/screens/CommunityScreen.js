@@ -2,6 +2,7 @@ import { h, plural } from '../dom.js';
 import { Screen, screenHeader } from '../Screen.js';
 import { Modal } from '../components/Modal.js';
 import { emptyState, tabs } from '../components/widgets.js';
+import { followCoachHint, placeCoachHint, tourBubble } from '../components/CoachHint.js';
 import { COMMUNITY_GUIDE } from './screenGuides.js';
 
 const KIND_ICON = { hero: '🦸', enemy: '👹', dungeon: '🏰' };
@@ -9,6 +10,7 @@ const KIND_ICON = { hero: '🦸', enemy: '👹', dungeon: '🏰' };
 /**
  * Import from friends (share strings, links, codes) and browse the community
  * database. Browsing needs the server; importing a share string never does.
+ * The first visit gets a short tour (Onboarding.js COMMUNITY_TOUR).
  */
 export class CommunityScreen extends Screen {
   static nav = 'community';
@@ -24,6 +26,26 @@ export class CommunityScreen extends Screen {
     this.error = null;
     this.listen('server.status', () => this.#load());
     this.#load();
+    const onResize = () => placeCoachHint(this.root, this.root);
+    window.addEventListener('resize', onResize);
+    this.disposers.push(() => window.removeEventListener('resize', onResize));
+  }
+
+  /** After every redraw, move the tour's hint (if any) beside what it describes. */
+  refresh() {
+    const root = super.refresh();
+    followCoachHint(this.root);
+    return root;
+  }
+
+  #tourHint() {
+    return tourBubble({
+      onboarding: this.services.onboarding,
+      tour: 'community',
+      context: { online: this.services.api.available },
+      anchors: { title: '.screen-community .screen-header h1', import: '.screen-community .import-panel', browse: '.screen-community .browse-heading' },
+      refresh: () => this.refresh(),
+    });
   }
 
   render() {
@@ -32,8 +54,9 @@ export class CommunityScreen extends Screen {
       screenHeader('Community', 'Play what other people made, and share what you make.', this.guideActions()),
       this.app.signInPrompt('Sign in to share what you make: publish it here and get a short code anyone can type in.'),
       this.#importPanel(),
-      h('h2', {}, 'Browse community creations', this.help('browse')),
+      h('h2', { class: 'browse-heading' }, 'Browse community creations', this.help('browse')),
       api.available ? this.#browser() : this.#offlineNote(),
+      this.#tourHint(),
     ];
   }
 

@@ -147,8 +147,9 @@ export function portraitPicker({ draft, key, onChange, label = 'Portrait' }) {
  * A titled, collapsible section of a form. `help` (e.g. a ? icon) goes after the title.
  * `part` names the part of the definition its fields belong to, e.g. 'resistances'.
  */
-export function section(title, children, { open = true, description = null, help = null, part = null } = {}) {
-  return h('details', { class: 'form-section', open, 'data-part': part },
+export function section(title, children, { open = true, description = null, help = null, part = null, id = null } = {}) {
+  // data-section names the section for tours; data-part is a schema path (see partOf), so it's kept apart
+  return h('details', { class: 'form-section', open, 'data-part': part, 'data-section': id },
     h('summary', {}, title, help),
     description ? h('p', { class: 'muted' }, description) : null,
     h('div', { class: 'form-grid' }, children));

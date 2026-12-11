@@ -1,6 +1,6 @@
 
 /**
- * A rule that changes a dungeon run (used by daily challenges).
+ * A rule that changes a dungeon run (used by daily challenges and the tutorial).
  * Subclasses override only the hooks they care about.
  */
 export class RunModifier {
@@ -117,7 +117,26 @@ export class GlassCannonModifier extends RunModifier {
   }
 }
 
-const MODIFIERS = [EmpoweredEnemiesModifier, WoundedPartyModifier, NoRestModifier, SwiftEnemiesModifier, GlassCannonModifier];
+/** The tutorial's first wave is a warm-up: at most `maxEnemies` enemies, hitting at `attackPercent`% strength. */
+export class TutorialModifier extends RunModifier {
+  static id = 'tutorial';
+
+  get label() {
+    return 'Tutorial';
+  }
+
+  get description() {
+    return 'The first wave is a gentle warm-up: fewer, weaker enemies.';
+  }
+
+  onEnemiesSpawned(enemies, run) {
+    if (run.waveIndex !== 0) return;
+    enemies.splice(this.params.maxEnemies);
+    enemies.forEach((enemy) => enemy.scale(this.params.attackPercent / 100));
+  }
+}
+
+const MODIFIERS = [EmpoweredEnemiesModifier, WoundedPartyModifier, NoRestModifier, SwiftEnemiesModifier, GlassCannonModifier, TutorialModifier];
 
 export function createModifier({ id, params }) {
   const ModifierClass = MODIFIERS.find((modifier) => modifier.id === id);

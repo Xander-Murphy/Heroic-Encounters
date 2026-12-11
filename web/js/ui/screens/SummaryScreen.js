@@ -14,6 +14,19 @@ export class SummaryScreen extends Screen {
   static title = 'Run summary';
   static historyEnabled = false;
 
+  enter() {
+    // Finishing the tutorial (or a first win) is the moment to ask for an account: it opens the full menu
+    const prompt = this.services.onboarding.accountPromptAfter(this.params.run);
+    if (prompt) {
+      setTimeout(async () => {
+        if (this.app.current !== this) return;
+        const accepted = await this.app.promptAccount(prompt.message, { title: prompt.title });
+        // Declined: back to Home, where a bar keeps the offer open
+        if (!accepted && prompt.declineToHome && this.app.current === this) this.app.navigate('home');
+      }, 600);
+    }
+  }
+
   render() {
     const { run, report } = this.params;
     if (!run) return h('div', { class: 'panel' }, h('p', {}, 'Nothing to show.'), h('button', { onclick: () => this.app.navigate('home') }, 'Home'));
@@ -37,8 +50,15 @@ export class SummaryScreen extends Screen {
           h('div', { class: 'card-row small-cards' }, run.party.map((hero) => characterCard(hero, { classes: 'small' }))),
           this.#communityActions(run))),
       h('div', { class: 'row' },
-        h('button', { class: 'primary big', onclick: () => this.#again(run) }, run.tags.daily ? 'Retry daily' : 'Run it again'),
-        h('button', { class: 'big', onclick: () => this.app.navigate('play') }, 'Change party'),
+        // After winning the tutorial, the next step is picking a party of their own; after losing it, another go
+        run.tags.tutorial
+          ? (run.state === RunState.WON
+            ? h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, 'Choose your own party')
+            : h('button', { class: 'primary big', onclick: () => { this.app.session.startTutorial(); this.app.navigate('combat'); } }, 'Try the tutorial again'))
+          : [
+            h('button', { class: 'primary big', onclick: () => this.#again(run) }, run.tags.daily ? 'Retry daily' : 'Run it again'),
+            h('button', { class: 'big', onclick: () => this.app.navigate('play') }, 'Change party'),
+          ],
         h('button', { class: 'big', onclick: () => this.app.navigate('home') }, 'Home')),
       h('h2', {}, 'Battle log'),
       new CombatLog({ entries: run.log, large: true, showLatest: false }).render(),
@@ -73,7 +93,7 @@ export class SummaryScreen extends Screen {
       h('ul', { class: 'hero-xp-lines' }, report.heroXp.map((entry) => h('li', {},
         h('span', {}, entry.levelsGained ? h('b', { class: 'celebrate' }, `⬆️ ${entry.name} reached level ${entry.level}!`) : `${entry.name} · level ${entry.level}`),
         h('span', {}, h('b', {}, `+${entry.xp} XP`), ' ',
-          profile.unspentPoints(entry.id) > 0 ? trainButton(this.app, entry.id, () => this.refresh()) : null)))));
+          profile.unspentPoints(entry.id) > 0 && this.services.onboarding.canTrain ? trainButton(this.app, entry.id, () => this.refresh()) : null)))));
   }
 
   #communityActions(run) {

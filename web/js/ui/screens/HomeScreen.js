@@ -2,12 +2,56 @@ import { h } from '../dom.js';
 import { Screen } from '../Screen.js';
 import { guideButton } from '../components/Guide.js';
 import { goalList, levelBar, nextGoals } from '../components/widgets.js';
+import { ROLE_ICONS } from '../themes.js';
+import { ACCOUNT_UNLOCKS, ROLE_JOBS, TUTORIAL_RUN } from '../../progression/Onboarding.js';
+import { Modal } from '../components/Modal.js';
+import { followCoachHint, placeCoachHint, tourBubble } from '../components/CoachHint.js';
+import { RENOWN } from '../../progression/ProgressionService.js';
 import { HOME_GUIDE } from './screenGuides.js';
 
-/** Landing screen: player progress, today's daily challenge, next goals and quick links. */
+/**
+ * Landing screen: player progress, today's daily challenge, next goals and quick links.
+ * New players are also offered the tutorial (see Onboarding.js).
+ */
 export class HomeScreen extends Screen {
   static nav = 'home';
   static guide = HOME_GUIDE;
+
+  enter() {
+    // After the page is on screen, so the pop-up opens over Home
+    setTimeout(() => this.#promptTutorial(), 0);
+    const onResize = () => placeCoachHint(this.root, this.root);
+    window.addEventListener('resize', onResize);
+    this.disposers.push(() => window.removeEventListener('resize', onResize));
+  }
+
+  /** After every redraw, move the Daily tour's hint (if any) next to what it describes, and into view when it's new. */
+  refresh() {
+    const root = super.refresh();
+    followCoachHint(this.root);
+    return root;
+  }
+
+  /** The Daily Challenge tour's current step (see Onboarding.js DAILY_TOUR), beside the part of the panel it explains. */
+  #dailyTourHint() {
+    const { onboarding, library, progression } = this.services;
+    if (!onboarding.tourAvailable('daily')) return null;
+    const daily = this.app.session.dailyChallenge();
+    return tourBubble({
+      onboarding,
+      tour: 'daily',
+      context: {
+        twist: daily.createModifier().label,
+        trialHeroes: daily.heroIds.map((id) => library.get(id)).filter((hero) => !progression.isHeroAvailable(hero)).map((hero) => hero.name),
+        reward: RENOWN.dailyWin,
+      },
+      anchors: { head: '.daily-panel h2', twist: '.daily-panel .modifier', team: '.daily-panel .daily-team', start: '.daily-panel .daily-start' },
+      refresh: () => this.refresh(),
+      // Beside the Daily panel, level with what it explains, so the page needn't scroll (below it on narrow screens)
+      beside: () => '.daily-panel',
+    });
+  }
+
 
   render() {
     const { profile } = this.services;
@@ -29,18 +73,104 @@ export class HomeScreen extends Screen {
             ]
             : h('button', { class: 'primary big', onclick: () => this.app.navigate('play') }, '⚔️ Play'),
           guideButton(HOME_GUIDE, '📖 How to play'))),
+      this.#onboardingPanel(),
       h('div', { class: 'home-grid' },
         h('div', { class: 'panel' }, h('h2', {}, 'Your journey', this.help('journey')), levelBar(profile, { prompt: this.#signInLinks() }), this.#records()),
-        this.#dailyPanel(),
+        // The Daily Challenge: hidden without an account; with one, shown locked until its level (see Onboarding.js)
+        this.services.onboarding.showsDaily ? this.#dailyPanel() : null,
         h('div', { class: 'panel' }, h('h2', {}, 'Next goals', this.help('goals')), goalList(nextGoals(this.services))),
-        h('div', { class: 'panel' },
+        // Creating and sharing need an account (the Workshop and Community are locked without one)
+        this.services.onboarding.hasAccount ? this.#createPanel() : null),
+      this.#dailyTourHint(),
+    ];
+  }
+
+  /** Creating and sharing: hidden without an account, locked until the Workshop's level. */
+  #createPanel() {
+    return this.#withLock(this.services.onboarding.featureLock('workshop'), h('div', { class: 'panel' },
           h('h2', {}, 'Make it yours', this.help('create')),
           h('p', {}, 'Design heroes, monsters and whole dungeons, then send them to friends with a share string or community code.'),
           h('div', { class: 'row-left' },
             h('button', { onclick: () => this.app.navigate('edit-hero') }, '🦸 Create a hero'),
             h('button', { onclick: () => this.app.navigate('edit-dungeon') }, '🏰 Build a dungeon'),
-            h('button', { onclick: () => this.app.navigate('community') }, '📥 Import from a friend')))),
-    ];
+            h('button', { onclick: () => this.app.navigate('community') }, '📥 Import from a friend'))));
+  }
+
+  /**
+   * Lock a panel the way locked hero cards look: its real content greyed out
+   * under a padlock and "Reach level N". Clicking it explains the lock. No lock → the panel as it is.
+   */
+  #withLock(lock, panel) {
+    if (!lock) return panel;
+    const content = h('div', { class: 'feature-locked-content', inert: '' }, ...panel.childNodes);
+    panel.classList.add('feature-locked');
+    panel.append(content, h('button', {
+      class: 'tcg-lock feature-lock',
+      title: `${lock.renownToGo} renown to go`,
+      'aria-label': `${lock.name}, locked until level ${lock.level}`,
+      onclick: () => this.app.showLevelLock(lock),
+    }, h('span', { 'aria-hidden': 'true' }, '🔒'), h('small', {}, `Reach level ${lock.level}`)));
+    return panel;
+  }
+
+  /**
+   * The next onboarding step (see Onboarding.js): the tutorial until the first
+   * win, then creating an account. The tutorial offer hides while the tutorial
+   * run is in progress: the Resume button above covers that.
+   */
+  #onboardingPanel() {
+    const { onboarding } = this.services;
+    const run = this.app.session.run;
+    if (onboarding.stage === 'account') {
+      // Straight to the form (the pop-up already made the pitch); offline, the pop-up explains why not
+      const online = this.services.api.available;
+      return h('div', { class: 'callout tutorial-callout account-callout' },
+        h('span', {}, '🔓 ', h('b', {}, "There's more to discover."), ` Create a free account to unlock ${ACCOUNT_UNLOCKS}, and keep your progress safe.`),
+        h('div', { class: 'row-left' },
+          h('button', {
+            class: 'primary',
+            onclick: () => (online ? this.app.openSignIn('register') : this.app.promptAccount(`Create a free account to unlock ${ACCOUNT_UNLOCKS}.`)),
+          }, 'Create a free account'),
+          online ? h('button', { class: 'link', onclick: () => this.app.openSignIn('login') }, 'Sign in') : null));
+    }
+    if (!onboarding.offersTutorial || (run && !run.isOver && run.tags.tutorial)) return null;
+    return h('div', { class: 'callout tutorial-callout' },
+      h('span', {}, '🎓 ', h('b', {}, 'New here?'), ' Your adventure starts with the tutorial: a ready-made party of a tank, a damage dealer and a healer takes on the first dungeon.'),
+      h('button', { class: 'primary', onclick: () => this.#startTutorial() }, 'Play the tutorial'));
+  }
+
+  /** Shown once, the first time a new player reaches Home: play the tutorial now, or explore first. */
+  async #promptTutorial() {
+    const { onboarding, library } = this.services;
+    // Not over a share link being imported, or a run that's already going
+    if (this.app.current !== this || !onboarding.shouldPromptTutorial || this.app.session.hasActiveRun) return;
+    if (/^#(import|code)=/.test(location.hash)) return;
+    const dungeon = library.get(TUTORIAL_RUN.dungeonId);
+    const choice = await new Modal({
+      title: 'Welcome to Heroic Encounters!',
+      body: h('div', { class: 'tutorial-prompt' },
+        h('p', {}, 'Lead a party of three heroes through monster-filled dungeons, one round at a time. The tutorial gives you a ready-made party:'),
+        h('ul', { class: 'tutorial-heroes' }, TUTORIAL_RUN.heroIds.map((id) => {
+          const hero = library.get(id);
+          return h('li', { class: 'tutorial-hero' },
+            h('span', { class: 'mini-portrait', 'aria-hidden': 'true' }, hero.portrait),
+            h('b', {}, hero.name),
+            h('small', { class: 'muted' }, `${ROLE_ICONS[hero.role] ?? ''} ${hero.role}: ${ROLE_JOBS[hero.role] ?? ''}`));
+        })),
+        h('p', { class: 'muted' }, `First stop: ${dungeon.icon} ${dungeon.name}. Your first run is the tutorial; rather look around first? Start it from Home or Play whenever you're ready.`)),
+      actions: [
+        { label: 'Look around first', value: 'explore' },
+        { label: '⚔️ Play the tutorial', value: 'play', primary: true },
+      ],
+    }).open();
+    onboarding.tutorialPrompted(choice ?? 'explore');
+    if (choice === 'play') this.#startTutorial();
+  }
+
+  async #startTutorial() {
+    if (!await this.app.confirmReplaceRun()) return;
+    this.app.session.startTutorial();
+    this.app.navigate('combat');
   }
 
   /**
@@ -68,7 +198,7 @@ export class HomeScreen extends Screen {
     return h('div', { class: 'stat-row' },
       h('div', { class: 'stat' }, h('b', {}, profile.stat('runsWon')), h('small', {}, 'dungeons cleared')),
       h('div', { class: 'stat' }, h('b', {}, profile.stat('enemiesDefeated')), h('small', {}, 'enemies defeated')),
-      h('div', { class: 'stat' }, h('b', {}, profile.currentStreak()), h('small', {}, 'day streak 🔥')));
+      this.services.onboarding.canPlayDaily ? h('div', { class: 'stat' }, h('b', {}, profile.currentStreak()), h('small', {}, 'day streak 🔥')) : null);
   }
 
   #dailyPanel() {
@@ -79,7 +209,8 @@ export class HomeScreen extends Screen {
     const won = profile.hasWonDaily(daily.key);
     const streak = profile.currentStreak();
 
-    return h('div', { class: ['panel', 'daily-panel', won && 'done'] },
+    // Before its level, today's challenge shows greyed out under a lock
+    return this.#withLock(this.services.onboarding.featureLock('daily'), h('div', { class: ['panel', 'daily-panel', won && 'done'] },
       h('div', { class: 'daily-head' }, h('h2', {}, '📅 Daily Challenge', this.help('daily')), h('span', { class: 'muted' }, daily.key)),
       h('p', {}, h('b', {}, `${dungeon.icon} ${dungeon.name}`), ' with a fixed team — the same for every player today.'),
       h('div', { class: 'modifier' }, h('b', {}, modifier.label), ': ', modifier.description),
@@ -93,12 +224,13 @@ export class HomeScreen extends Screen {
         ? `Completed today ✓ — come back tomorrow to keep your ${streak}-day streak.`
         : streak ? `Win today to extend your ${streak}-day streak! (+75 renown)` : 'Win to start a streak. (+75 renown)'),
       h('button', {
-        class: won ? '' : 'primary',
+        class: ['daily-start', won ? '' : 'primary'],
         onclick: async () => {
           if (!await this.app.confirmReplaceRun()) return;
+          this.services.onboarding.endTour('daily'); // taking the challenge ends the tour
           this.app.session.startDaily();
           this.app.navigate('combat');
         },
-      }, won ? 'Play again (bonus already claimed)' : 'Take the challenge'));
+      }, won ? 'Play again (bonus already claimed)' : 'Take the challenge')));
   }
 }

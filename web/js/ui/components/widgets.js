@@ -36,7 +36,7 @@ export function progressBar(current, target, label = '') {
  * with progress (Business.md: "a clear sense of advancement").
  */
 export function nextGoals(services, limit = 3) {
-  const { profile, progression, library } = services;
+  const { profile, progression, library, onboarding } = services;
   const context = progression.achievementContext();
   const goals = [];
 
@@ -54,8 +54,24 @@ export function nextGoals(services, limit = 3) {
     });
   }
 
+  // The next feature waiting for a level (see Onboarding.js) comes first
+  const feature = onboarding.upcomingFeatures()[0];
+  if (feature) {
+    // Shown like the hero unlock below: progress through the current level
+    const { level, intoLevel, needed } = profile.levelInfo;
+    const levelsToGo = feature.level - level;
+    goals.push({
+      icon: feature.icon,
+      title: `Unlock the ${feature.name}`,
+      text: levelsToGo === 1 ? `Reach level ${feature.level}` : `Reach level ${feature.level} (${levelsToGo} levels to go)`,
+      current: levelsToGo === 1 ? intoLevel : 0,
+      target: needed,
+      weight: 3,
+    });
+  }
+
   for (const achievement of ACHIEVEMENTS) {
-    if (profile.hasAchievement(achievement.id)) continue;
+    if (profile.hasAchievement(achievement.id) || !onboarding.canPursue(achievement.category)) continue;
     const progress = achievement.progress(profile, context);
     if (!progress) continue;
     goals.push({ icon: achievement.icon, title: achievement.name, text: achievement.description, ...progress, weight: progress.current / progress.target });

@@ -3,6 +3,7 @@ import { Random } from '../engine/Random.js';
 import { createModifier } from '../engine/RunModifier.js';
 import { DailyChallenge } from '../progression/DailyChallenge.js';
 import { applyTraining } from '../progression/HeroLevels.js';
+import { TUTORIAL_RUN } from '../progression/Onboarding.js';
 
 const SAVE_KEY = 'run';
 const SAVE_VERSION = 1;
@@ -23,8 +24,10 @@ export class GameSession {
     this.services = services;
     this.adapter = adapter;
     this.run = null;
-    this.lastTeam = [];
-    this.lastDungeonId = null;
+    // What the player picked on the Play screen, so leaving it and coming back keeps their picks.
+    // Only PlayScreen writes these: starting a run (tutorial, daily, resumed save) never picks for them.
+    this.playTeam = [];
+    this.playDungeonId = null;
     this.save = null; // { version, recipe, steps, check }
   }
 
@@ -42,8 +45,6 @@ export class GameSession {
     const { profile } = progression;
     const problem = progression.partyProblem(library.get(dungeonId), heroIds);
     if (problem) throw new Error(problem);
-    this.lastTeam = [...heroIds];
-    this.lastDungeonId = dungeonId;
     const recipe = {
       kind: 'normal',
       dungeonId,
@@ -53,6 +54,26 @@ export class GameSession {
       seed: Date.now() >>> 0,
     };
     return this.#begin(recipe);
+  }
+
+  /**
+   * The tutorial run: a ready-made balanced party (tank, damage, healer) in
+   * the first dungeon, cut down to one wave and the boss. The tank and healer are on trial, so the
+   * usual party rules don't apply, as in the daily challenge.
+   */
+  startTutorial() {
+    const { profile } = this.services.progression;
+    const { dungeonId, heroIds, waves, modifier } = TUTORIAL_RUN;
+    this.services.onboarding.startTutorialHints();
+    return this.#begin({
+      kind: 'tutorial',
+      dungeonId,
+      heroIds: [...heroIds],
+      waves,
+      modifier: structuredClone(modifier),
+      heroPoints: Object.fromEntries(heroIds.map((id) => [id, structuredClone(profile.heroPoints(id))])),
+      seed: Date.now() >>> 0,
+    });
   }
 
   startDaily() {
@@ -83,6 +104,8 @@ export class GameSession {
     if (!combat) return null;
     if (!replaying) this.services.progression.recordEncounter(combat.enemies);
     combat.planEnemyActions();
+    // Save the first wave as soon as it appears, so a reload before the first round keeps the run
+    if (!replaying && this.save?.steps.length === 0) this.#writeSave();
     return combat;
   }
 
@@ -142,10 +165,6 @@ export class GameSession {
       }
       if (JSON.stringify(this.#checksum()) !== JSON.stringify(save.check)) throw new Error('Replay diverged');
       this.save = save;
-      if (save.recipe.kind === 'normal') {
-        this.lastTeam = [...save.recipe.heroIds];
-        this.lastDungeonId = save.recipe.dungeonId;
-      }
       return true;
     } catch {
       this.run = null;
@@ -165,8 +184,10 @@ export class GameSession {
 
   #buildRun(recipe) {
     const { library } = this.services;
-    const dungeon = library.get(recipe.dungeonId);
-    if (!dungeon) throw new Error('Dungeon missing');
+    const definition = library.get(recipe.dungeonId);
+    if (!definition) throw new Error('Dungeon missing');
+    // The tutorial plays only the first `waves` waves before the boss
+    const dungeon = recipe.waves ? { ...definition, waves: definition.waves.slice(0, recipe.waves) } : definition;
     const party = recipe.heroIds.map((id) => {
       const hero = library.instantiate(id);
       if (!hero) throw new Error('Hero missing');
@@ -178,8 +199,8 @@ export class GameSession {
       party,
       enemyFactory: library.enemyFactory,
       rng: new Random(recipe.seed),
-      modifiers: recipe.kind === 'daily' ? [createModifier(recipe.modifier)] : [],
-      tags: recipe.kind === 'daily' ? { daily: recipe.key } : {},
+      modifiers: recipe.modifier ? [createModifier(recipe.modifier)] : [],
+      tags: recipe.kind === 'daily' ? { daily: recipe.key } : recipe.kind === 'tutorial' ? { tutorial: true } : {},
     });
   }
 

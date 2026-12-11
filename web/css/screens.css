@@ -180,3 +180,26 @@
 .training-pips { color: var(--gold); letter-spacing: 2px; }
 .hero-xp-lines { list-style: none; padding: 0; margin: 0 0 12px; }
 .hero-xp-lines li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+
+/* ---------- Tutorial offer (see Onboarding.js) ---------- */
+.tutorial-callout { margin-top: 16px; margin-bottom: 0; }
+.tutorial-heroes { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.tutorial-hero { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px; }
+
+/* A Home panel for a feature still waiting for a level (see Onboarding.js FEATURES), locked like a hero card (cards.css .tcg-lock) */
+.feature-locked { position: relative; filter: grayscale(0.85) brightness(0.65); }
+.feature-lock { font: inherit; border: none; cursor: pointer; }
+.feature-lock:hover small { background: #000c; }
+
+.training .coach-hint.coach-inline { width: auto; margin: 4px 0 12px; }
+
+/* Play, until the tutorial is won (see PlayScreen #tutorialFirst) */
+.tutorial-first { max-width: 640px; }
+.tutorial-first .tutorial-heroes { margin: 12px 0 16px; }
+
+
+/* Tour hints float over these screens, placed beside what they describe (components/CoachHint.js) */
+.screen-home, .screen-armory, .screen-workshop, .screen-community { position: relative; }
+/* As wide as their contents, so a tour hint can sit beside them */
+.workshop-new, .browse-heading { width: fit-content; }
+.screen-heroeditor, .screen-enemyeditor, .screen-dungeoneditor { position: relative; }

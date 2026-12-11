@@ -14,7 +14,7 @@ import { daysBetween } from '../progression/dates.js';
  */
 export const TRACKED_EVENTS = Object.freeze([
   'session.start', 'run.started', 'run.finished', 'hero.unlocked', 'level.up',
-  'achievement.unlocked', 'content.created', 'content.shared', 'content.imported',
+  'achievement.unlocked', 'content.created', 'content.shared', 'content.imported', 'tutorial.prompted', 'tutorial.step',
 ]);
 
 /** Base class for places analytics events can go. */
@@ -66,7 +66,7 @@ export class MemoryAnalyticsSink extends AnalyticsSink {
   }
 }
 
-const SAFE_PROPS = ['dungeonId', 'won', 'reachedBoss', 'rounds', 'heroesLost', 'daily', 'kind', 'method', 'count', 'level', 'id'];
+const SAFE_PROPS = ['dungeonId', 'won', 'reachedBoss', 'rounds', 'heroesLost', 'daily', 'tutorial', 'kind', 'method', 'count', 'level', 'id'];
 
 export class Analytics {
   constructor({ events, sinks = [] }) {

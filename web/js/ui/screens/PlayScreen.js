@@ -6,11 +6,16 @@ import { trainButton } from '../components/TrainingDialog.js';
 import { tabsWithHelp } from '../components/Guide.js';
 import { emptyState, tabs } from '../components/widgets.js';
 import { ROLE_ICONS } from '../themes.js';
+import { ROLE_JOBS, TUTORIAL_RUN } from '../../progression/Onboarding.js';
 import { PLAY_GUIDE } from './screenGuides.js';
 
 const TEAM_SIZE = 3;
 
-/** Pick three heroes and a dungeon, then start the run. */
+/**
+ * Pick three heroes and a dungeon, then start the run. A new player's first
+ * run is the tutorial (see Onboarding.js), so until they win it this screen
+ * leads into the tutorial instead.
+ */
 export class PlayScreen extends Screen {
   static nav = 'play';
   static title = 'Play';
@@ -18,14 +23,16 @@ export class PlayScreen extends Screen {
 
   enter() {
     const available = new Set(this.services.progression.availableHeroes().map((hero) => hero.id));
-    this.team = this.app.session.lastTeam.filter((id) => available.has(id));
-    const lastDungeon = this.services.library.get(this.app.session.lastDungeonId);
+    // Only the player's own picks from an earlier visit (see GameSession.playTeam), never a run's party
+    this.team = this.app.session.playTeam.filter((id) => available.has(id));
+    const lastDungeon = this.services.library.get(this.app.session.playDungeonId);
     this.dungeonId = lastDungeon && this.services.progression.isDungeonAvailable(lastDungeon) ? lastDungeon.id : null;
     this.filter = 'all';
     this.listen('content.imported', () => this.refresh());
   }
 
   render() {
+    if (this.services.onboarding.requiresTutorial) return this.#tutorialFirst();
     return [
       screenHeader(['Choose your party', this.help('party')], 'Pick three heroes — mix damage, defense and healing — then choose a dungeon.', this.guideActions()),
       this.#teamStrip(),
@@ -36,11 +43,42 @@ export class PlayScreen extends Screen {
     ];
   }
 
+  /** Until the player wins the tutorial: its ready-made party, and the button to play (or continue) it. */
+  #tutorialFirst() {
+    const { library } = this.services;
+    const { session } = this.app;
+    const inTutorial = session.hasActiveRun && session.run.tags.tutorial;
+    const dungeon = library.get(TUTORIAL_RUN.dungeonId);
+    return [
+      screenHeader('Start with the tutorial', 'Your first run is a short guided one. Win it and you\'ll choose your own party and dungeon here.'),
+      h('div', { class: 'panel tutorial-first' },
+        h('p', {}, `A ready-made party takes on ${dungeon.icon} ${dungeon.name}: one gentle wave, then its boss. Hints show you what to do each step of the way.`),
+        h('ul', { class: 'tutorial-heroes' }, TUTORIAL_RUN.heroIds.map((id) => {
+          const hero = library.get(id);
+          return h('li', { class: 'tutorial-hero' },
+            h('span', { class: 'mini-portrait', 'aria-hidden': 'true' }, hero.portrait),
+            h('b', {}, hero.name),
+            h('small', { class: 'muted' }, `${ROLE_ICONS[hero.role] ?? ''} ${hero.role}: ${ROLE_JOBS[hero.role] ?? ''}`));
+        })),
+        h('button', {
+          class: 'primary big',
+          onclick: async () => {
+            if (!inTutorial) {
+              if (!await this.app.confirmReplaceRun()) return;
+              session.startTutorial();
+            }
+            this.app.navigate('combat');
+          },
+        }, inTutorial ? '⚔️ Continue the tutorial' : '⚔️ Play the tutorial')),
+    ];
+  }
+
   #toggle(id) {
     const index = this.team.indexOf(id);
     if (index >= 0) this.team.splice(index, 1);
     else if (this.team.length < TEAM_SIZE) this.team.push(id);
     else this.app.toaster.show('Your party is full. Click a chosen hero to swap them out.', { icon: 'ℹ️' });
+    this.app.session.playTeam = [...this.team];
     this.refresh();
   }
 
@@ -91,7 +129,7 @@ export class PlayScreen extends Screen {
           : null,
         available ? h('div', { class: 'hero-progress' },
           h('small', { class: 'card-caption' }, `Level ${profile.heroLevel(definition.id)}`),
-          profile.unspentPoints(definition.id) > 0 ? trainButton(this.app, definition.id, () => this.refresh()) : null) : null);
+          profile.unspentPoints(definition.id) > 0 && this.services.onboarding.canTrain ? trainButton(this.app, definition.id, () => this.refresh()) : null) : null);
     });
 
     return h('div', {},
@@ -119,7 +157,7 @@ export class PlayScreen extends Screen {
         class: ['dungeon-card', `theme-${dungeon.theme}`, this.dungeonId === dungeon.id && 'selected', !unlocked && 'locked'],
         disabled: !playable || !unlocked,
         'aria-pressed': String(this.dungeonId === dungeon.id),
-        onclick: () => { this.dungeonId = dungeon.id; this.refresh(); },
+        onclick: () => { this.dungeonId = dungeon.id; this.app.session.playDungeonId = dungeon.id; this.refresh(); },
       },
       h('div', { class: 'dungeon-icon' }, unlocked ? dungeon.icon : '🔒'),
       h('div', { class: 'dungeon-info' },
