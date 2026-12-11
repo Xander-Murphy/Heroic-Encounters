@@ -191,13 +191,15 @@
 .feature-lock { font: inherit; border: none; cursor: pointer; }
 .feature-lock:hover small { background: #000c; }
 
-/* The Armory tour's hint floats over the hero grid (see ArmoryScreen) */
-.screen-armory { position: relative; }
 .training .coach-hint.coach-inline { width: auto; margin: 4px 0 12px; }
 
 /* Play, until the tutorial is won (see PlayScreen #tutorialFirst) */
 .tutorial-first { max-width: 640px; }
 .tutorial-first .tutorial-heroes { margin: 12px 0 16px; }
 
-/* The Daily Challenge tour's hint floats over Home (see HomeScreen) */
-.screen-home { position: relative; }
+
+/* Tour hints float over these screens, placed beside what they describe (components/CoachHint.js) */
+.screen-home, .screen-armory, .screen-workshop, .screen-community { position: relative; }
+/* As wide as their contents, so a tour hint can sit beside them */
+.workshop-new, .browse-heading { width: fit-content; }
+.screen-heroeditor, .screen-enemyeditor, .screen-dungeoneditor { position: relative; }

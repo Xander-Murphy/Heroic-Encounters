@@ -69,3 +69,41 @@ export function placeCoachHint(root, container) {
   bubble.style.setProperty('--arrow-left', `${Math.min(Math.max(target.left - box.left + target.width / 2 - left, 16), bubble.offsetWidth - 16)}px`);
   bubble.classList.add('placed');
 }
+
+/**
+ * The current step of a step tour (Onboarding.js STEP_TOURS) as a bubble, or
+ * null. `anchors` maps each step's anchor name to a selector; `refresh`
+ * redraws the screen after Next / Skip; `side` and `beside(selector)` place it.
+ */
+export function tourBubble({ onboarding, tour, context, anchors, refresh, side = 'right', beside = (selector) => selector, actions = () => [] }) {
+  const step = onboarding.tourStep(tour, context);
+  if (!step) return null;
+  const selector = anchors[step.anchor];
+  const next = () => { onboarding.nextTourStep(tour); refresh(); };
+  return coachBubble({
+    text: step.text,
+    selector,
+    side,
+    beside: beside(selector),
+    // actions(step): extra buttons for a step, e.g. the Workshop's "Remix Koryne"
+    buttons: [...actions(step), ...(step.last ? [] : [{ label: 'Next ➜', onClick: next }, { label: 'Skip', onClick: () => { onboarding.endTour(tour); refresh(); } }])],
+    dismissible: step.last,
+  }, next);
+}
+
+const shownHints = new WeakMap();
+
+/**
+ * After a screen redraws: place its hint (the screen's root must be
+ * positioned) and, when the hint is new, scroll it into view if it's off screen.
+ */
+export function followCoachHint(root) {
+  requestAnimationFrame(() => {
+    placeCoachHint(root, root);
+    const bubble = root.querySelector('.coach-hint.placed');
+    if (bubble && bubble.textContent !== shownHints.get(root)) {
+      shownHints.set(root, bubble.textContent);
+      bubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  });
+}

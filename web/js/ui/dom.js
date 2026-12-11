@@ -46,6 +46,9 @@ export function replaceChildren(parent, ...children) {
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
+/** "A, B and C" */
+export const listOf = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0] ?? '');
+
 export const plural = (count, word, pluralWord = `${word}s`) => `${count} ${count === 1 ? word : pluralWord}`;
 export const percent = (value) => (value === null || value === undefined ? '—' : `${Math.round(value * 100)}%`);
 

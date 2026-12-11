@@ -3,7 +3,7 @@ import { Modal } from './components/Modal.js';
 import { openImportDialog } from './components/ShareDialogs.js';
 import { Toaster } from './components/Toast.js';
 import { hideTooltip } from './components/Tooltip.js';
-import { ARMORY_INVITE, OPEN_WITH_ACCOUNT } from '../progression/Onboarding.js';
+import { OPEN_WITH_ACCOUNT } from '../progression/Onboarding.js';
 import { coachBubble, placeCoachHint } from './components/CoachHint.js';
 import { h } from './dom.js';
 import { GameSession } from './GameSession.js';
@@ -164,7 +164,7 @@ export class App {
     }
     document.title = ScreenClass.title ? `${ScreenClass.title} · Heroic Encounters` : 'Heroic Encounters';
     window.scrollTo({ top: 0 });
-    this.#updateArmoryInvite();
+    this.#updateMenuInvite();
 
     // Move focus into the new page (so screen readers announce it and Tab starts there),
     // or wherever the screen asked; not on the first page load, which starts at the top.
@@ -309,30 +309,31 @@ export class App {
     }
     const currentId = Object.keys(SCREENS).find((id) => this.current instanceof SCREENS[id]);
     if (currentId && !onboarding.canOpen(currentId)) this.navigate('home', {}, { replace: true });
-    if (this.header) this.#updateArmoryInvite();
+    if (this.header) this.#updateMenuInvite();
   }
 
   /**
-   * Once the Armory opens, a bubble under its menu button invites the player
-   * in for the training tour (see Onboarding.js), until they go or choose
-   * "Later". Not in the Armory itself, or mid-fight.
+   * Once the Armory, Workshop or Community opens, a bubble under its menu
+   * button invites the player in for its tour (see Onboarding.js), one at a
+   * time, until they go or choose "Later". Not on that screen, or mid-fight.
    */
-  #updateArmoryInvite() {
-    this.header.querySelector('.armory-invite')?.remove();
-    const { onboarding } = this.services;
-    const busy = this.current instanceof ArmoryScreen || this.current instanceof CombatScreen;
-    if (!onboarding.showsArmoryInvite || busy || this.navButtons.get('armory').hidden) return;
+  #updateMenuInvite() {
+    this.header.querySelector('.menu-invite')?.remove();
+    const invite = this.services.onboarding.menuInvite;
+    if (!invite || this.current instanceof CombatScreen || this.current?.constructor.nav === invite.id || this.navButtons.get(invite.id).hidden) return;
+    const label = NAV.find((item) => item.id === invite.id);
     this.header.append(coachBubble({
-      text: ARMORY_INVITE,
-      selector: '.nav-btn[data-nav="armory"]',
+      text: invite.text,
+      selector: `.nav-btn[data-nav="${invite.id}"]`,
       side: 'below',
-      classes: 'armory-invite',
-      buttons: [{ label: '🛖 Visit the Armory', onClick: () => this.navigate('armory') }],
+      classes: 'menu-invite',
+      buttons: [{ label: `${label.icon} Visit the ${label.label}`, onClick: () => this.navigate(invite.id) }],
       dismissible: true,
       dismissLabel: 'Later',
     }, () => {
-      onboarding.hideArmoryInvite();
-      this.#updateArmoryInvite();
+      this.services.onboarding.hideMenuInvite(invite.id);
+      this.#updateMenuInvite();
+      this.current?.refresh(); // a tour waiting for the invite (the Daily one on Home) can show now
     }));
     requestAnimationFrame(() => placeCoachHint(this.header, this.header));
   }
@@ -398,6 +399,8 @@ export class App {
         this.toaster.show(`${now}${next}`, { icon: '🔓', title: 'Unlocked', tone: 'gold', duration: 6000 });
       }
     });
+    // A finished tour makes way for the next menu invite (see Onboarding.js)
+    events.on('tour.done', () => this.#updateMenuInvite());
     // Winning the tutorial opens the screens waiting for it (see Onboarding.js)
     events.on('run.finished', () => {
       const wasLocked = this.navButtons.get('profile').classList.contains('locked');

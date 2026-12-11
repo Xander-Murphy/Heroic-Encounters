@@ -6,7 +6,7 @@ import { characterCard } from '../components/Card.js';
 import { heroLevelLine, openTrainingDialog, trainButton } from '../components/TrainingDialog.js';
 import { tabsWithHelp } from '../components/Guide.js';
 import { emptyState, tabs } from '../components/widgets.js';
-import { coachBubble, placeCoachHint } from '../components/CoachHint.js';
+import { coachBubble, followCoachHint, placeCoachHint } from '../components/CoachHint.js';
 import { ARMORY_GUIDE } from './screenGuides.js';
 
 /**
@@ -37,15 +37,7 @@ export class ArmoryScreen extends Screen {
   /** After every redraw, move the tour's hint (if any) next to the hero it's about. */
   refresh() {
     const root = super.refresh();
-    requestAnimationFrame(() => {
-      placeCoachHint(this.root, this.root);
-      // Bring each new tour hint into view (once, so the player can scroll away from it)
-      const bubble = this.root.querySelector('.coach-hint.placed');
-      if (bubble && bubble.textContent !== this.shownHint) {
-        this.shownHint = bubble.textContent;
-        bubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      }
-    });
+    followCoachHint(this.root);
     return root;
   }
 

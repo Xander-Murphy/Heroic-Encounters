@@ -1,7 +1,7 @@
 import { defaultBehaviorRegistry } from '../../engine/behaviors/BehaviorRegistry.js';
 import { EnemyRank } from '../../engine/types.js';
 import { LIMITS } from '../../content/schema.js';
-import { h } from '../dom.js';
+import { h, listOf } from '../dom.js';
 import { StatusEffectEditor } from './AbilityEditor.js';
 import { CharacterEditorScreen } from './CharacterEditorScreen.js';
 import { numberField, partOf, section, selectField, textField } from './fields.js';
@@ -19,6 +19,27 @@ export class EnemyEditorScreen extends CharacterEditorScreen {
       name: '', rank: EnemyRank.MINION, enemyType: 'physical', behavior: 'random', portrait: '👹', theme: 'stone', lore: '',
       health: 60, attack: 12, defense: 1, speed: 5, resistances: {}, basicAttackSchool: 'physical', phases: [],
       abilities: [ABILITY_PRESETS.find((preset) => preset.id === 'strike').build()],
+    };
+  }
+
+  tourContext() {
+    const { draft } = this;
+    const behavior = defaultBehaviorRegistry.options().find((option) => option.id === draft.behavior);
+    const boss = draft.rank === EnemyRank.BOSS;
+    return {
+      ...super.tourContext(),
+      rank: draft.rank[0].toUpperCase() + draft.rank.slice(1),
+      behavior: behavior ? `${behavior.label}: ${behavior.description[0].toLowerCase()}${behavior.description.slice(1).replace(/\.$/, '')}` : draft.behavior,
+      boss,
+      phases: boss ? listOf((draft.phases ?? []).map((phase) => `at ${phase.atHealthPercent}% it gains ${phase.status?.name || 'an effect'}`)) : '',
+    };
+  }
+
+  tourAnchors() {
+    return {
+      ...super.tourAnchors(),
+      // Only a boss has the phases section; otherwise the step points at Rank, where that's chosen
+      phases: this.draft.rank === EnemyRank.BOSS ? '.form-section[data-section="phases"] > summary' : '.form-section[data-section="identity"] [data-key="rank"]',
     };
   }
 
@@ -73,6 +94,6 @@ export class EnemyEditorScreen extends CharacterEditorScreen {
             },
           }, '+ Add phase')
           : null),
-    ], { description: 'When the boss first drops below a health threshold, it gains an effect (use a long duration to make it last the rest of the fight).', help: this.help('phases') })];
+    ], { id: 'phases', description: 'When the boss first drops below a health threshold, it gains an effect (use a long duration to make it last the rest of the fight).', help: this.help('phases') })];
   }
 }

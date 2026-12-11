@@ -39,8 +39,7 @@ export const defaultProfileData = () => ({
   playDays: [], // date keys the game was opened on (kept to the last 60)
   seenHeroes: [], // unlocked heroes the player has been told about
   tutorialPromptedAt: 0, // when the tutorial pop-up was shown, so it appears once (see Onboarding.js)
-  armoryTourAt: 0, // when the Armory tour was finished or skipped, so it runs once
-  dailyTourAt: 0, // when the Daily Challenge tour on Home was finished or skipped, so it runs once
+  toursDone: {}, // tour id ('armory', 'daily', 'workshop', 'community') → when it was finished or skipped, so each runs once (see Onboarding.js)
 });
 
 /**

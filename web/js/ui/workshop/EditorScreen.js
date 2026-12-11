@@ -5,6 +5,8 @@ import { Screen, screenHeader } from '../Screen.js';
 import { Modal } from '../components/Modal.js';
 import { openShareDialog } from '../components/ShareDialogs.js';
 import { attachTooltip } from '../components/Tooltip.js';
+import { placeCoachHint, tourBubble } from '../components/CoachHint.js';
+import { EDITOR_TOURS } from '../../progression/Onboarding.js';
 import { describeError } from './errorText.js';
 import { focusFirstError, showFieldErrors } from './fieldErrors.js';
 
@@ -20,6 +22,8 @@ import { focusFirstError, showFieldErrors } from './fieldErrors.js';
  *   prepareDraft()         — optional: fill in derived fields before validating
  *   previewWarnings(value) — optional: things worth knowing that don't block saving
  *   static guide           — optional: page help, with a `preview` topic for the ? beside Preview
+ *   tourContext(), tourAnchors(), tourOpens() — optional: the guided walkthrough
+ *                            (Onboarding.js EDITOR_TOURS) the Workshop starts on a remix
  */
 export class EditorScreen extends Screen {
   static nav = 'workshop';
@@ -49,6 +53,94 @@ export class EditorScreen extends Screen {
     this.formRoot = null;
     this.previewRoot = h('div', { class: 'editor-preview-body' });
     this.savedSnapshot = null; // the draft as it was opened, to tell whether anything changed
+    this.shownTourText = null;
+    // Resizing moves things; scrolling moves the sticky preview, which some tour steps point into
+    const place = () => placeCoachHint(this.root, this.root);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, { passive: true });
+    this.disposers.push(() => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place);
+    });
+  }
+
+  /** This editor's guided walkthrough id (Onboarding.js EDITOR_TOURS). */
+  get tourId() {
+    return EDITOR_TOURS[this.constructor.kind]?.tour;
+  }
+
+  /** The walkthrough only lasts while the editor is open: leaving (or saving) ends it. */
+  leave() {
+    const { onboarding } = this.services;
+    if (this.tourId && onboarding.tourAvailable(this.tourId)) onboarding.endTour(this.tourId);
+    super.leave();
+  }
+
+  /** The draft as the walkthrough describes it, so its numbers match the form. */
+  tourContext() {
+    const original = this.params.remixOf && this.services.library.get(this.params.remixOf)?.name;
+    return { name: this.draft.name || `your ${this.constructor.label}`, original: original || `a built-in ${this.constructor.label}` };
+  }
+
+  /** Where each walkthrough step points (selectors inside this screen). */
+  tourAnchors() {
+    return {
+      title: '.screen-header h1',
+      identity: '.form-section[data-section="identity"] > summary',
+      preview: '.editor-preview .preview-heading',
+      save: '.editor-preview .editor-actions',
+    };
+  }
+
+  /** Step anchor → the form section (data-section) to open for it, for sections that start closed. */
+  tourOpens() {
+    return {};
+  }
+
+  #tourHint() {
+    if (!this.tourId) return null;
+    const { onboarding } = this.services;
+    const context = this.tourContext();
+    return tourBubble({
+      onboarding,
+      tour: this.tourId,
+      context,
+      anchors: this.tourAnchors(),
+      refresh: () => this.refresh(),
+      // Form sections: beside the form, over the preview. The title and the preview's own parts: beside themselves.
+      // The Save buttons sit at the bottom of the preview, so their step goes above them.
+      side: onboarding.tourStep(this.tourId, context)?.anchor === 'save' ? 'above' : 'right',
+      beside: (selector) => (selector.includes('.form-section') ? '.editor-form' : selector),
+    });
+  }
+
+  /**
+   * After every redraw, move the walkthrough's hint (if any) beside what it
+   * describes. On a new step in the form, that part goes to the top of the
+   * screen (under the menu bar) so the player sees the whole section.
+   */
+  refresh() {
+    const root = super.refresh();
+    requestAnimationFrame(() => {
+      const bubble = this.root.querySelector('.coach-hint');
+      const anchor = bubble && this.root.querySelector(bubble.dataset.selector);
+      if (bubble && bubble.textContent !== this.shownTourText) {
+        this.shownTourText = bubble.textContent;
+        const below = anchor ? anchor.getBoundingClientRect().bottom - window.innerHeight + 16 : 0;
+        if (anchor?.closest('.editor-preview')) {
+          // The preview sticks under the menu once scrolled, so a little scrolling brings its lower parts into view
+          if (below > 0) window.scrollBy({ top: below, behavior: 'smooth' });
+        } else if (anchor) {
+          // The hint is centred on its anchor, so leave room above for its top half too
+          const menuBottom = document.querySelector('.app-header')?.getBoundingClientRect().bottom ?? 0;
+          const target = anchor.getBoundingClientRect();
+          const above = Math.max(0, bubble.offsetHeight / 2 - target.height / 2);
+          window.scrollTo({ top: window.scrollY + target.top - menuBottom - 16 - above, behavior: 'smooth' });
+        }
+      }
+      placeCoachHint(this.root, this.root);
+    });
+    return root;
   }
 
   /** Whether the draft has changed since it was opened (or saved). */
@@ -99,12 +191,16 @@ export class EditorScreen extends Screen {
       h('p', { class: 'muted required-note' }, 'Fields marked ', h('span', { class: 'required-mark' }, '*'), ' are required.'),
       this.renderForm());
     this.#showInlineErrors();
+    const hint = this.#tourHint();
+    const opens = hint && this.tourOpens()[this.services.onboarding.tourStep(this.tourId, this.tourContext())?.anchor];
+    if (opens) this.formRoot.querySelector(`.form-section[data-section="${opens}"]`).open = true;
     return [
       screenHeader(titles[this.mode], this.mode === 'remix' ? 'You\'re working on a copy — the original stays as it is.' : null,
         [...this.guideActions(), h('button', { onclick: () => this.app.navigate('workshop', { kind: this.constructor.kind }) }, '← Back to Workshop')]),
       h('div', { class: 'editor-layout' },
         this.formRoot,
         h('aside', { class: 'editor-preview' }, this.previewRoot)),
+      hint,
     ];
   }
 

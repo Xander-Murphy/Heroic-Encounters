@@ -5,7 +5,7 @@ import { goalList, levelBar, nextGoals } from '../components/widgets.js';
 import { ROLE_ICONS } from '../themes.js';
 import { ACCOUNT_UNLOCKS, ROLE_JOBS, TUTORIAL_RUN } from '../../progression/Onboarding.js';
 import { Modal } from '../components/Modal.js';
-import { coachBubble, placeCoachHint } from '../components/CoachHint.js';
+import { followCoachHint, placeCoachHint, tourBubble } from '../components/CoachHint.js';
 import { RENOWN } from '../../progression/ProgressionService.js';
 import { HOME_GUIDE } from './screenGuides.js';
 
@@ -28,41 +28,30 @@ export class HomeScreen extends Screen {
   /** After every redraw, move the Daily tour's hint (if any) next to what it describes, and into view when it's new. */
   refresh() {
     const root = super.refresh();
-    requestAnimationFrame(() => {
-      placeCoachHint(this.root, this.root);
-      const bubble = this.root.querySelector('.coach-hint.placed');
-      if (bubble && bubble.textContent !== this.shownHint) {
-        this.shownHint = bubble.textContent;
-        bubble.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      }
-    });
+    followCoachHint(this.root);
     return root;
   }
 
   /** The Daily Challenge tour's current step (see Onboarding.js DAILY_TOUR), beside the part of the panel it explains. */
   #dailyTourHint() {
     const { onboarding, library, progression } = this.services;
-    if (!onboarding.showsDailyTour) return null;
+    if (!onboarding.tourAvailable('daily')) return null;
     const daily = this.app.session.dailyChallenge();
-    const modifier = daily.createModifier();
-    const hint = onboarding.dailyTourHint({
-      twist: modifier.label,
-      trialHeroes: daily.heroIds.map((id) => library.get(id)).filter((hero) => !progression.isHeroAvailable(hero)).map((hero) => hero.name),
-      reward: RENOWN.dailyWin,
-    });
-    if (!hint) return null;
-    const anchors = { head: '.daily-panel h2', twist: '.daily-panel .modifier', team: '.daily-panel .daily-team', start: '.daily-panel .daily-start' };
-    const next = () => { onboarding.nextDailyHint(); this.refresh(); };
-    return coachBubble({
-      text: hint.text,
-      selector: anchors[hint.anchor],
+    return tourBubble({
+      onboarding,
+      tour: 'daily',
+      context: {
+        twist: daily.createModifier().label,
+        trialHeroes: daily.heroIds.map((id) => library.get(id)).filter((hero) => !progression.isHeroAvailable(hero)).map((hero) => hero.name),
+        reward: RENOWN.dailyWin,
+      },
+      anchors: { head: '.daily-panel h2', twist: '.daily-panel .modifier', team: '.daily-panel .daily-team', start: '.daily-panel .daily-start' },
+      refresh: () => this.refresh(),
       // Beside the Daily panel, level with what it explains, so the page needn't scroll (below it on narrow screens)
-      side: 'right',
-      beside: '.daily-panel',
-      buttons: hint.last ? [] : [{ label: 'Next ➜', onClick: next }, { label: 'Skip', onClick: () => { onboarding.endDailyTour(); this.refresh(); } }],
-      dismissible: hint.last,
-    }, next);
+      beside: () => '.daily-panel',
+    });
   }
+
 
   render() {
     const { profile } = this.services;
@@ -238,7 +227,7 @@ export class HomeScreen extends Screen {
         class: ['daily-start', won ? '' : 'primary'],
         onclick: async () => {
           if (!await this.app.confirmReplaceRun()) return;
-          this.services.onboarding.endDailyTour(); // taking the challenge ends the tour
+          this.services.onboarding.endTour('daily'); // taking the challenge ends the tour
           this.app.session.startDaily();
           this.app.navigate('combat');
         },

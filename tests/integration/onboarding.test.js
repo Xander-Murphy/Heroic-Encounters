@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { mergeSaves } from '../../web/js/persistence/cloudSave.js';
 import { MemoryStorageAdapter } from '../../web/js/persistence/storage.js';
 import { RunState } from '../../web/js/engine/DungeonRun.js';
-import { OnboardingService, TUTORIAL_RUN } from '../../web/js/progression/Onboarding.js';
+import { EDITOR_TOURS, OnboardingService, TUTORIAL_RUN } from '../../web/js/progression/Onboarding.js';
 import { ACHIEVEMENTS } from '../../web/js/progression/achievements.js';
 import { Profile, renownForNextLevel } from '../../web/js/progression/Profile.js';
 import { nextGoals } from '../../web/js/ui/components/widgets.js';
@@ -53,7 +53,7 @@ describe('Onboarding', () => {
 
   it('locks the Armory until level 2, the Daily Challenge until 3, and the Workshop and Community until 5', () => {
     const profile = new Profile();
-    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } } });
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } }, temporarilyUnlocked: [] });
     const levelUpTo = (level) => { while (profile.level < level) profile.addRenown(10); };
 
     assert.equal(onboarding.canOpen('armory'), false);
@@ -84,6 +84,7 @@ describe('Onboarding', () => {
     assert.ok(!categories().some((category) => ['daily', 'community'].includes(category)), 'no daily or community goals without an account');
 
     services.account.state = { token: 't', user: { id: 'u1', username: 'tester' }, lastSyncedAt: null };
+    services.onboarding.temporarilyUnlocked = []; // the real level rules
     assert.equal(nextGoals(services)[0].title, 'Unlock the Armory');
     while (services.profile.level < 2) services.profile.addRenown(10);
     assert.equal(nextGoals(services)[0].title, 'Unlock the Daily Challenge');
@@ -139,10 +140,9 @@ describe('Onboarding', () => {
   });
 
   it('keeps the pop-up seen on another device when saves merge', () => {
-    const merged = mergeSaves({ profile: { tutorialPromptedAt: 0, armoryTourAt: 99, dailyTourAt: 0 } }, { profile: { tutorialPromptedAt: 1234, armoryTourAt: 0, dailyTourAt: 7 } });
+    const merged = mergeSaves({ profile: { tutorialPromptedAt: 0, toursDone: { armory: 99 } } }, { profile: { tutorialPromptedAt: 1234, toursDone: { daily: 7, armory: 5 } } });
     assert.equal(merged.profile.tutorialPromptedAt, 1234);
-    assert.equal(merged.profile.armoryTourAt, 99, 'the Armory tour runs once across devices');
-    assert.equal(merged.profile.dailyTourAt, 7);
+    assert.deepEqual(merged.profile.toursDone, { armory: 99, daily: 7 }, 'each tour runs once across devices');
   });
 
   it('starts the tutorial with a balanced party, including heroes not unlocked yet', () => {
@@ -232,16 +232,16 @@ describe('Tutorial combat hints', () => {
     const profile = new Profile();
     const account = { user: null };
     const steps = [];
-    const onboarding = new OnboardingService({ profile, account, events: { emit: (name, { id }) => steps.push(id) } });
+    const onboarding = new OnboardingService({ profile, account, events: { emit: (name, { id }) => name === 'tutorial.step' && steps.push(id) }, temporarilyUnlocked: [] });
     while (profile.level < 2) profile.addRenown(10);
-    assert.equal(onboarding.showsArmoryInvite, false, 'needs an account');
+    assert.equal(onboarding.menuInvite, null, 'needs an account');
     account.user = { id: 'u1', username: 'tester' };
     assert.equal(onboarding.shouldTourArmory, true);
-    assert.equal(onboarding.showsArmoryInvite, true);
+    assert.equal(onboarding.menuInvite.id, 'armory');
     assert.equal(onboarding.armoryHint({ heroName: 'Koryne', unspent: 1, dialogOpen: false }), null, 'nothing until the tour starts');
 
     onboarding.startArmoryTour();
-    assert.equal(onboarding.showsArmoryInvite, false, 'not while visiting');
+    assert.equal(onboarding.menuInvite, null, 'not while visiting');
     const onCard = onboarding.armoryHint({ heroName: 'Koryne', unspent: 1, dialogOpen: false });
     assert.equal(onCard.id, 'armory-train');
     assert.match(onCard.text, /Koryne has a point waiting: press Train/);
@@ -254,20 +254,147 @@ describe('Tutorial combat hints', () => {
     onboarding.dismissArmoryHint('armory-done');
     assert.deepEqual(steps, ['armory-train', 'armory-stats', 'armory-done']);
     assert.equal(onboarding.armoryTourActive, false);
-    assert.ok(profile.data.armoryTourAt > 0);
+    assert.ok(onboarding.tourDone('armory'));
     assert.equal(onboarding.shouldTourArmory, false, 'only once');
-    assert.equal(onboarding.showsArmoryInvite, false);
+    assert.equal(onboarding.menuInvite, null);
   });
 
-  it('keeps the Armory invite closed for the session after "Later", and locked below level 2', () => {
+  it('keeps a menu invite closed for the session after "Later", and locked below its level', () => {
+    const profile = new Profile();
+    const account = { user: { id: 'u1', username: 'tester' } };
+    const onboarding = new OnboardingService({ profile, account, temporarilyUnlocked: [] });
+    assert.equal(onboarding.menuInvite, null, 'the Armory is still locked');
+    while (profile.level < 2) profile.addRenown(10);
+    assert.equal(onboarding.menuInvite.id, 'armory');
+    onboarding.hideMenuInvite('armory');
+    assert.equal(onboarding.menuInvite, null);
+    assert.equal(new OnboardingService({ profile, account, temporarilyUnlocked: [] }).menuInvite.id, 'armory', 'back on the next visit');
+  });
+
+  it('invites to the Workshop and Community in turn, each until its tour has run', () => {
+    const profile = new Profile();
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } }, temporarilyUnlocked: [] });
+    profile.data.toursDone = { armory: 1 };
+    while (profile.level < 5) profile.addRenown(10);
+    assert.equal(onboarding.menuInvite.id, 'workshop');
+    assert.match(onboarding.menuInvite.text, /Workshop is open/);
+    onboarding.endTour('workshop');
+    assert.equal(onboarding.menuInvite.id, 'community');
+    onboarding.hideMenuInvite('community');
+    assert.equal(onboarding.menuInvite, null);
+  });
+
+  it('opens the Workshop and Community at any level while they are temporarily unlocked', () => {
+    const profile = new Profile();
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } }, temporarilyUnlocked: ['workshop', 'community'] });
+    assert.ok(['workshop', 'edit-hero', 'community'].every((id) => onboarding.canOpen(id)));
+    assert.equal(onboarding.canOpen('armory'), false, 'only those two');
+    assert.equal(new OnboardingService({ profile, account: { user: null }, temporarilyUnlocked: ['workshop'] }).canOpen('workshop'), false, 'still needs an account');
+  });
+
+  it('walks through the Workshop and the Community one step at a time, once each', () => {
+    const profile = new Profile();
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } }, temporarilyUnlocked: ['workshop', 'community'] });
+    const walk = (tour, context) => {
+      const seen = [];
+      for (let step = onboarding.tourStep(tour, context); step; step = onboarding.tourStep(tour, context)) {
+        seen.push(step);
+        onboarding.nextTourStep(tour);
+      }
+      return seen;
+    };
+    const workshop = walk('workshop', { hasItems: false, kind: 'hero' });
+    assert.deepEqual(workshop.map((step) => step.anchor), ['title', 'new', 'tabs', 'start']);
+    assert.match(workshop[3].text, /remix Koryne together/, 'the Heroes tab offers the guided remix');
+    assert.equal(workshop.at(-1).last, true);
+    assert.ok(onboarding.tourDone('workshop'));
+    assert.equal(onboarding.tourStep('workshop', { hasItems: true, kind: 'hero' }), null, 'only once');
+
+    const community = walk('community', { online: false });
+    assert.deepEqual(community.map((step) => step.id), ['community-intro', 'community-import', 'community-browse', 'community-share']);
+    assert.match(community[2].text, /Once the community server is connected/);
+    assert.ok(onboarding.tourDone('community'));
+  });
+
+  it('walks through the hero editor only when the Workshop tour starts it, section by section', () => {
     const profile = new Profile();
     const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } } });
-    assert.equal(onboarding.showsArmoryInvite, false, 'the Armory is still locked');
-    while (profile.level < 2) profile.addRenown(10);
-    assert.equal(onboarding.showsArmoryInvite, true);
-    onboarding.hideArmoryInvite();
-    assert.equal(onboarding.showsArmoryInvite, false);
-    assert.equal(new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } } }).showsArmoryInvite, true, 'back on the next visit');
+    const context = {
+      name: 'Koryne Remix', original: 'Koryne', role: 'Damage', health: 90, attack: 26, defense: 0, speed: 7, school: 'Arcane',
+      resistances: '15% less Arcane damage', abilities: 'Arcane Blast, Arcane Explosion and Mana Ward',
+      firstAbility: 'Arcane Blast', firstEffects: 'deals damage, then applies Arcane Vulnerability', maxAbilities: 4, deathRattle: false,
+    };
+    assert.equal(EDITOR_TOURS.hero.remixOf, 'core:koryne');
+    assert.equal(onboarding.tourStep('hero-editor', context), null, 'not on its own');
+    onboarding.startTour('hero-editor');
+    const seen = [];
+    for (let step = onboarding.tourStep('hero-editor', context); step; step = onboarding.tourStep('hero-editor', context)) {
+      seen.push(step);
+      onboarding.nextTourStep('hero-editor');
+    }
+    assert.deepEqual(seen.map((step) => step.anchor), ['title', 'identity', 'stats', 'resistances', 'abilities', 'effects', 'deathRattle', 'power', 'save']);
+    assert.match(seen[2].text, /26 attack adds 26%/, 'uses the draft\'s own numbers');
+    assert.match(seen[3].text, /takes 15% less Arcane damage/);
+    assert.match(seen[5].text, /Arcane Blast deals damage, then applies Arcane Vulnerability/);
+    assert.equal(seen.at(-1).last, true);
+    assert.equal(onboarding.tourAvailable('hero-editor'), false, 'over once finished');
+
+    onboarding.startTour('hero-editor');
+    onboarding.nextTourStep('hero-editor');
+    onboarding.startTour('hero-editor');
+    assert.equal(onboarding.tourStep('hero-editor', context).anchor, 'title', 'starts from the top each time');
+    onboarding.endTour('hero-editor');
+    assert.equal(onboarding.tourStep('hero-editor', context), null, 'leaving the editor ends it');
+    onboarding.startTour('workshop');
+    assert.equal(onboarding.startedTours.has('workshop'), false, 'only on-request tours can be started');
+  });
+
+  it('walks through the enemy editor on Kragmor, phases and all, and the dungeon editor on Emberdeep', () => {
+    const onboarding = new OnboardingService({ profile: new Profile(), account: { user: { id: 'u1', username: 'tester' } } });
+    const walk = (tour, context) => {
+      onboarding.startTour(tour);
+      const seen = [];
+      for (let step = onboarding.tourStep(tour, context); step; step = onboarding.tourStep(tour, context)) {
+        seen.push(step);
+        onboarding.nextTourStep(tour);
+      }
+      return seen;
+    };
+    const character = {
+      health: 240, attack: 15, defense: 3, speed: 5, school: 'Physical', resistances: '', abilities: 'Cleave and Devour',
+      firstAbility: 'Cleave', firstEffects: 'deals damage', maxAbilities: 4, deathRattle: false,
+    };
+    assert.deepEqual([EDITOR_TOURS.enemy.remixOf, EDITOR_TOURS.dungeon.remixOf], ['core:kragmor', 'core:emberdeep']);
+    const enemy = walk('enemy-editor', {
+      ...character, name: 'Kragmor the Ravenous Remix', original: 'Kragmor the Ravenous', rank: 'Boss', behavior: 'Cunning: plays smart', boss: true, phases: 'at 50% it gains Frenzy',
+    });
+    assert.deepEqual(enemy.map((step) => step.anchor), ['title', 'identity', 'stats', 'resistances', 'abilities', 'effects', 'deathRattle', 'phases', 'power', 'save']);
+    assert.match(enemy[1].text, /Rank \(Boss\)/);
+    assert.match(enemy[7].text, /at 50% it gains Frenzy/);
+    assert.match(enemy[8].text, /with built-in bosses,/);
+    assert.match(walk('enemy-editor', { ...character, name: 'Brute', original: 'Ashen Brute', rank: 'Minion', behavior: 'Random', boss: false, phases: '' })[7].text, /Only bosses have phases/);
+
+    const dungeon = walk('dungeon-editor', {
+      name: 'Emberdeep Chasm Remix', original: 'Emberdeep Chasm', difficulty: 1, scaling: 10, rest: 25, waves: 3, maxWaves: 5,
+      firstPool: 'Ashen Brute and Ember Shaman', boss: 'Kragmor the Ravenous',
+    });
+    assert.deepEqual(dungeon.map((step) => step.anchor), ['title', 'identity', 'rules', 'waves', 'pool', 'boss', 'preview', 'save']);
+    assert.match(dungeon[2].text, /1 star of difficulty.*grows 10%.*heals 25%/);
+    assert.match(dungeon[4].text, /wave 1 draws from Ashen Brute and Ember Shaman/);
+    assert.match(dungeon[5].text, /Kragmor the Ravenous/);
+  });
+
+  it('starts each editor\'s guided tour from New the first time, whatever else is going on', () => {
+    const profile = new Profile();
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } }, temporarilyUnlocked: ['workshop', 'community'] });
+    assert.equal(onboarding.editorTourWaiting('enemy').remixOf, 'core:kragmor', 'no need to finish the Workshop tour first');
+    assert.equal(onboarding.editorTourWaiting('dungeon').remixOf, 'core:emberdeep');
+    onboarding.startTour('enemy-editor');
+    assert.equal(onboarding.editorTourWaiting('enemy'), null, 'not while it runs');
+    onboarding.endTour('enemy-editor');
+    assert.equal(onboarding.editorTourWaiting('enemy'), null, 'after that, New opens a blank form');
+    assert.ok(onboarding.editorTourWaiting('hero'), 'each editor on its own');
+    assert.equal(new OnboardingService({ profile, account: { user: null } }).editorTourWaiting('hero'), null, 'needs an account');
   });
 
   it('lets a hero with no points skip ahead, and ends the tour on leaving the Armory', () => {
@@ -287,17 +414,17 @@ describe('Tutorial combat hints', () => {
   it('tours the Daily Challenge on Home once it opens, one step at a time', () => {
     const profile = new Profile();
     const steps = [];
-    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } }, events: { emit: (name, { id }) => steps.push(id) } });
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } }, events: { emit: (name, { id }) => name === 'tutorial.step' && steps.push(id) }, temporarilyUnlocked: [] });
     const context = { twist: 'Swift Foes', trialHeroes: ['Thorne', 'Morwen'], reward: 75 };
-    profile.data.armoryTourAt = 1; // the Armory invite is done with
+    profile.data.toursDone = { armory: 1 }; // the Armory invite is done with
     while (profile.level < 2) profile.addRenown(10);
-    assert.equal(onboarding.dailyTourHint(context), null, 'not before the Daily Challenge opens');
+    assert.equal(onboarding.tourStep('daily', context), null, 'not before the Daily Challenge opens');
     while (profile.level < 3) profile.addRenown(10);
 
     const seen = [];
-    for (let hint = onboarding.dailyTourHint(context); hint; hint = onboarding.dailyTourHint(context)) {
+    for (let hint = onboarding.tourStep('daily', context); hint; hint = onboarding.tourStep('daily', context)) {
       seen.push(hint);
-      onboarding.nextDailyHint();
+      onboarding.nextTourStep('daily');
     }
     assert.deepEqual(seen.map((hint) => hint.anchor), ['head', 'twist', 'team', 'start']);
     assert.match(seen[1].text, /Today's is Swift Foes/);
@@ -305,22 +432,22 @@ describe('Tutorial combat hints', () => {
     assert.match(seen[3].text, /\+75 renown/);
     assert.deepEqual(seen.map((hint) => hint.last), [false, false, false, true]);
     assert.deepEqual(steps, ['daily-intro', 'daily-twist', 'daily-team', 'daily-reward']);
-    assert.ok(profile.data.dailyTourAt > 0, 'only once');
+    assert.ok(onboarding.tourDone('daily'), 'only once');
   });
 
   it('waits for the Armory invite, and ends when skipped or the challenge is taken', () => {
     const profile = new Profile();
-    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } } });
+    const onboarding = new OnboardingService({ profile, account: { user: { id: 'u1', username: 'tester' } }, temporarilyUnlocked: [] });
     const context = { twist: 'Swift Foes', trialHeroes: [], reward: 75 };
     while (profile.level < 3) profile.addRenown(10);
-    assert.equal(onboarding.showsDailyTour, false, 'one bubble at a time: the Armory invite first');
-    onboarding.hideArmoryInvite();
-    assert.equal(onboarding.dailyTourHint(context).id, 'daily-intro');
-    onboarding.nextDailyHint();
-    assert.doesNotMatch(onboarding.dailyTourHint(context).text, /Trial/, 'no trial heroes today');
-    onboarding.nextDailyHint();
-    assert.doesNotMatch(onboarding.dailyTourHint(context).text, /Trial/);
-    onboarding.endDailyTour();
-    assert.equal(onboarding.dailyTourHint(context), null);
+    assert.equal(onboarding.tourAvailable('daily'), false, 'one bubble at a time: the Armory invite first');
+    onboarding.hideMenuInvite('armory');
+    assert.equal(onboarding.tourStep('daily', context).id, 'daily-intro');
+    onboarding.nextTourStep('daily');
+    assert.doesNotMatch(onboarding.tourStep('daily', context).text, /Trial/, 'no trial heroes today');
+    onboarding.nextTourStep('daily');
+    assert.doesNotMatch(onboarding.tourStep('daily', context).text, /Trial/);
+    onboarding.endTour('daily');
+    assert.equal(onboarding.tourStep('daily', context), null);
   });
 });

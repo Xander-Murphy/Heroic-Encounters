@@ -27,6 +27,7 @@ const SOURCES = ['created', 'imported'];
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const count = (value) => (Number.isFinite(value) && value > 0 ? Math.min(Math.round(value), 1e12) : 0);
+const TOUR_ID_PATTERN = /^[a-z][a-z-]{0,31}$/;
 const timestamp = (value) => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
 const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
 const optionalText = (value, max) => (typeof value === 'string' && value ? value.slice(0, max) : null);
@@ -86,8 +87,7 @@ export function sanitizeProfile(raw) {
     },
     playDays: lastDays(Array.isArray(profile.playDays) ? profile.playDays.filter((key) => DATE_KEY_PATTERN.test(key ?? '')) : []),
     tutorialPromptedAt: timestamp(profile.tutorialPromptedAt),
-    armoryTourAt: timestamp(profile.armoryTourAt),
-    dailyTourAt: timestamp(profile.dailyTourAt),
+    toursDone: cleanMap(profile.toursDone, TOUR_ID_PATTERN, (value) => timestamp(value) || undefined),
     seenHeroes: [...new Set(Array.isArray(profile.seenHeroes) ? profile.seenHeroes.filter((id) => ID_PATTERN.test(id ?? '')) : [])].slice(0, MAX_MAP_KEYS),
   };
 }
@@ -174,8 +174,7 @@ function mergeProfiles(a, b) {
     playDays: lastDays([...a.playDays, ...b.playDays]),
     seenHeroes: [...new Set([...a.seenHeroes, ...b.seenHeroes])],
     tutorialPromptedAt: Math.max(a.tutorialPromptedAt, b.tutorialPromptedAt),
-    armoryTourAt: Math.max(a.armoryTourAt, b.armoryTourAt),
-    dailyTourAt: Math.max(a.dailyTourAt, b.dailyTourAt),
+    toursDone: mergeMaps(a.toursDone, b.toursDone, Math.max),
   };
 }
 

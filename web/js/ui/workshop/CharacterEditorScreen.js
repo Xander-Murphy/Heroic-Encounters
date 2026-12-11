@@ -1,6 +1,7 @@
 import { ratePower, TIER_RATIOS } from '../../content/powerBudget.js';
 import { LIMITS } from '../../content/schema.js';
 import { ALL_SCHOOLS, SCHOOL_LABELS } from '../../engine/types.js';
+import { listOf } from '../dom.js';
 import { h } from '../dom.js';
 import { characterCard } from '../components/Card.js';
 import { AbilityEditor } from './AbilityEditor.js';
@@ -16,7 +17,53 @@ import { ABILITY_PRESETS, DEATH_RATTLE_PRESETS } from './presets.js';
  * their own identity fields via renderIdentityExtras() and extra sections
  * via renderExtraSections().
  */
+/** What an ability's effects do, in order, for the walkthrough: "deals damage, then applies Arcane Vulnerability". */
+const describeEffects = (effects = []) => effects.map((effect) => ({
+  damage: 'deals damage',
+  heal: 'heals',
+  lifesteal: 'deals damage and heals the caster',
+  status: `applies ${effect.status?.name || 'a status effect'}`,
+  dispel: 'removes effects',
+}[effect.type] ?? effect.type)).join(', then ') || 'does nothing yet';
+
 export class CharacterEditorScreen extends EditorScreen {
+  tourContext() {
+    const { draft } = this;
+    const resistances = Object.entries(draft.resistances ?? {}).filter(([, value]) => value)
+      .map(([school, value]) => `${Math.abs(value)}% ${value > 0 ? 'less' : 'more'} ${SCHOOL_LABELS[school]} damage`);
+    const [first] = draft.abilities;
+    return {
+      ...super.tourContext(),
+      health: draft.health,
+      attack: draft.attack,
+      defense: draft.defense,
+      speed: draft.speed,
+      school: SCHOOL_LABELS[draft.basicAttackSchool] ?? draft.basicAttackSchool,
+      resistances: listOf(resistances),
+      abilities: listOf(draft.abilities.map((ability) => ability.name)),
+      firstAbility: first?.name || 'the first ability',
+      firstEffects: describeEffects(first?.effects),
+      maxAbilities: LIMITS.abilities[1],
+      deathRattle: Boolean(draft.deathRattle),
+    };
+  }
+
+  tourAnchors() {
+    return {
+      ...super.tourAnchors(),
+      stats: '.form-section[data-section="stats"] > summary',
+      resistances: '.form-section[data-section="resistances"] > summary',
+      abilities: '.form-section[data-section="abilities"] > summary',
+      effects: '.form-section[data-section="abilities"] .ability-editor .effects',
+      deathRattle: '.form-section[data-section="death-rattle"] > summary',
+      power: '.editor-preview .power-meter',
+    };
+  }
+
+  tourOpens() {
+    return { resistances: 'resistances', deathRattle: 'death-rattle' };
+  }
+
   healthRange() {
     return LIMITS.health;
   }
@@ -39,20 +86,21 @@ export class CharacterEditorScreen extends EditorScreen {
         portraitPicker({ draft, key: 'portrait', onChange: update }),
         themePicker({ draft, key: 'theme', onChange: update }),
         textField({ label: 'Lore (optional)', draft, key: 'lore', max: LIMITS.lore, multiline: true, onChange: update }),
-      ], { help: this.help('identity') }),
+      ], { id: 'identity', help: this.help('identity') }),
       section('Stats', [
         numberField({ label: 'Health', draft, key: 'health', range: this.healthRange(), onChange: update }),
         numberField({ label: 'Attack', draft, key: 'attack', range: LIMITS.attack, onChange: update, help: 'Each point adds 1% to damage and healing.' }),
         numberField({ label: 'Defense', draft, key: 'defense', range: LIMITS.defense, onChange: update, help: 'Flat reduction to every hit taken.' }),
         numberField({ label: 'Speed', draft, key: 'speed', range: LIMITS.speed, onChange: update, help: 'Higher speed acts earlier in the round.' }),
         selectField({ label: 'Basic attack school', draft, key: 'basicAttackSchool', onChange: update, options: ALL_SCHOOLS.map((school) => ({ value: school, label: SCHOOL_LABELS[school] })) }),
-      ], { help: this.help('stats') }),
+      ], { id: 'stats', help: this.help('stats') }),
       section('Resistances', ALL_SCHOOLS.map((school) => numberField({
         label: SCHOOL_LABELS[school], draft: draft.resistances, key: school, range: LIMITS.resistance, suffix: '%', onChange: update,
-      })), { part: 'resistances', open: false, description: 'Positive values reduce damage from that school; negative values are weaknesses.', help: this.help('resistances') }),
+      })), { part: 'resistances', id: 'resistances', open: false, description: 'Positive values reduce damage from that school; negative values are weaknesses.', help: this.help('resistances') }),
       ...this.renderExtraSections(),
-      section(`Abilities (${draft.abilities.length}/${LIMITS.abilities[1]})`, [this.#abilityList()], { description: 'Everyone also has a Basic Attack that is always available.', help: this.help('abilities') }),
+      section(`Abilities (${draft.abilities.length}/${LIMITS.abilities[1]})`, [this.#abilityList()], { id: 'abilities', description: 'Everyone also has a Basic Attack that is always available.', help: this.help('abilities') }),
       section('Death rattle (optional)', [this.#deathRattle()], {
+        id: 'death-rattle',
         open: Boolean(draft.deathRattle),
         help: this.help('deathRattle'),
         description: 'Cast automatically, once, when this card dies. It can help (buff allies, hurt enemies) or be a drawback that balances a strong card. It does not fire if that death ends the fight.',

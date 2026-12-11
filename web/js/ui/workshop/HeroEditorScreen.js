@@ -16,6 +16,10 @@ export class HeroEditorScreen extends CharacterEditorScreen {
   static title = 'Hero editor';
   static guide = HERO_GUIDE;
 
+  tourContext() {
+    return { ...super.tourContext(), role: roleLabel(deriveHeroRole(this.draft)).trim() };
+  }
+
   blankDraft() {
     return {
       name: '', className: 'Adventurer', specialization: '', role: 'damage', portrait: '🦸', theme: 'arcane', lore: '',
