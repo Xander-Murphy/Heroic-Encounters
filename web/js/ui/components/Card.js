@@ -102,10 +102,11 @@ export function characterCard(character, options = {}) {
   h('div', { class: ['tcg-shield', statClass(defense, character.defense)], title: 'Defense' }, h('span', {}, defense)),
   h('div', { class: 'tcg-portrait' }, h('span', {}, character.portrait)),
   h('div', { class: 'tcg-ribbon' }, character.name),
+  // Effects sit between the name and the health bar, so they don't take a line of the text box
+  h('div', { class: 'tcg-status', 'aria-label': 'Active effects' }, statusIcons),
   h('div', { class: ['health-bar', !character.isHero && 'enemy'] }, h('div', { style: { width: `${healthPercent}%` } })),
   h('div', { class: 'tcg-textbox' },
     abilityRows,
-    h('div', { class: 'tcg-status', 'aria-label': 'Active effects' }, statusIcons),
     options.plannedText ? h('div', { class: 'planned-action' }, options.plannedText) : null,
     options.footer ?? null),
   h('div', { class: 'tcg-race' }, character.typeLine),

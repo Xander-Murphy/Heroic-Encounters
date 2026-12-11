@@ -13,6 +13,14 @@ import { SCHOOL_ICONS } from '../themes.js';
 import { COMBAT_GUIDE } from './screenGuides.js';
 
 /**
+ * Windows at least this tall (and not one column) have room for everything at full size,
+ * so the orders go back under the cards, as on a large screen they always were, and the side
+ * column holds only the battle log. Shorter windows keep the orders in the side column.
+ * combat.css stages the rest of the layout by height below this.
+ */
+const ROOMY_QUERY = '(min-height: 1175px) and (min-width: 901px)';
+
+/**
  * The fight. Turns clicks and key presses into Combat calls (the role the
  * original CombatController played) and animates each resolved action.
  * All rules live in the engine; this class only asks and draws.
@@ -40,6 +48,13 @@ export class CombatScreen extends Screen {
     const onKey = (event) => this.#onKey(event);
     document.addEventListener('keydown', onKey);
     this.disposers.push(() => document.removeEventListener('keydown', onKey));
+
+    // Move the orders when the window crosses the height where everything fits under the cards
+    this.roomyQuery = window.matchMedia(ROOMY_QUERY);
+    const onRoomyChange = () => this.refresh();
+    this.roomyQuery.addEventListener('change', onRoomyChange);
+    this.disposers.push(() => this.roomyQuery.removeEventListener('change', onRoomyChange));
+
     const onResize = () => this.#placeHint();
     window.addEventListener('resize', onResize);
     this.disposers.push(() => window.removeEventListener('resize', onResize));
@@ -66,29 +81,42 @@ export class CombatScreen extends Screen {
     // The Execute hint sits in the page, just above the button, where the action panel would be
     const inlineHint = hint?.anchor === 'execute';
 
-    return h('div', { class: ['combat-layout', this.animating && 'animating'] },
+    // Orders: the selected hero's actions, the turn order and Execute. In a roomy window they sit
+    // under the cards; otherwise the battlefield holds only the cards, so both rows fit without
+    // scrolling, and the orders share the side column (pinned to the window's height) with the log.
+    const roomy = this.roomyQuery?.matches ?? false;
+    const orders = [
+      this.#actionPanel(),
+      this.#turnOrder(),
+      inlineHint ? this.#hintBubble(hint, { inline: true }) : null,
+      h('div', { class: 'execute-row' }, h('button', {
+        class: 'primary big execute',
+        'data-focus-key': 'execute',
+        disabled: !combat.isReadyToResolve() || this.animating,
+        onclick: () => this.#executeRound(),
+      }, this.animating ? 'Resolving…' : 'Execute Round ⏎')),
+    ];
+
+    return h('div', { class: ['combat-layout', roomy && 'roomy', this.animating && 'animating'] },
       h('div', { class: 'combat-main' },
         h('div', { class: 'combat-head' },
-          h('div', {},
-            h('h1', {}, `${run.dungeon.icon} ${run.dungeon.name}`),
-            h('div', { class: 'muted' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : '', ' ', modifiers)),
+          h('h1', {}, h('span', { class: 'dungeon-icon', 'aria-hidden': 'true' }, run.dungeon.icon), h('span', { class: 'dungeon-name' }, run.dungeon.name)),
+          h('span', { class: 'muted combat-meta' }, `${run.waveLabel} · Round ${combat.roundNumber}`, run.tags.daily ? ' · Daily Challenge' : '', ' ', modifiers),
           h('div', { class: 'header-actions' }, this.guideActions(), h('button', { class: 'ghost', onclick: () => this.#retreat(), disabled: this.animating }, '🏳️ Retreat'))),
-        h('h2', { class: 'row-label' }, 'Enemies'),
-        h('div', { class: 'card-row enemy-row', onkeydown: (event) => this.#onArrow(event) }, combat.enemies.map((enemy) => this.#enemyCard(enemy))),
-        h('h2', { class: 'row-label' }, 'Your party'),
-        h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero))),
-        this.#actionPanel(),
-        this.#turnOrder(),
-        inlineHint ? this.#hintBubble(hint, { inline: true }) : null,
-        h('div', { class: 'row' }, h('button', {
-          class: 'primary big execute',
-          'data-focus-key': 'execute',
-          disabled: !combat.isReadyToResolve() || this.animating,
-          onclick: () => this.#executeRound(),
-        }, this.animating ? 'Resolving…' : 'Execute Round ⏎')),
-        this.interlude ? this.#interludeOverlay() : null,
-        hint && !inlineHint ? this.#hintBubble(hint) : null),
-      h('aside', { class: 'combat-side' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()));
+        // Each row's label sits in the empty space to its left rather than on a line of its own
+        h('section', { class: 'battle-row' },
+          h('h2', { class: 'row-label' }, 'Enemies'),
+          h('div', { class: 'card-row enemy-row', onkeydown: (event) => this.#onArrow(event) }, combat.enemies.map((enemy) => this.#enemyCard(enemy)))),
+        h('section', { class: 'battle-row' },
+          h('h2', { class: 'row-label' }, 'Your party'),
+          h('div', { class: 'card-row team-row', onkeydown: (event) => this.#onArrow(event) }, combat.heroes.map((hero) => this.#heroCard(hero)))),
+        roomy ? orders : null,
+        this.interlude ? this.#interludeOverlay() : null),
+      h('aside', { class: 'combat-side' },
+        h('div', { class: 'side-log' }, h('h2', {}, 'Battle log', this.help('log')), this.log.render()),
+        roomy ? null : h('div', { class: 'side-orders' }, orders)),
+      // Floats over the whole layout, since what it points at may be in the side column
+      hint && !inlineHint ? this.#hintBubble(hint) : null);
   }
 
   // --- Cards -------------------------------------------------------------------
@@ -147,7 +175,7 @@ export class CombatScreen extends Screen {
     if (!hint) return null;
     const anchors = {
       intent: [`.enemy-row .tcg-card[data-uid="${context.enemyUid}"]`, 'below'],
-      abilities: ['.action-panel .row', 'above'],
+      abilities: ['.action-panel .ability-list', 'above'],
       target: context.friendlyTarget ? ['.team-row .ally-target', 'above'] : ['.enemy-row .targetable', 'below'],
       execute: ['.execute', 'above'],
     };
@@ -165,7 +193,7 @@ export class CombatScreen extends Screen {
   }
 
   #placeHint() {
-    placeCoachHint(this.root, this.root.querySelector('.combat-main'));
+    placeCoachHint(this.root, this.root.querySelector('.combat-layout'));
   }
 
   #tutorialEvent(event) {
@@ -211,7 +239,7 @@ export class CombatScreen extends Screen {
 
     return h('div', { class: 'action-panel' },
       h('h2', {}, `${hero.portrait} ${hero.name}'s turn`),
-      h('div', { class: 'row' }, buttons),
+      h('div', { class: 'ability-list' }, buttons),
       h('p', { class: 'hint' }, hint, this.pending ? h('button', { class: 'link', onclick: () => this.#cancelTarget() }, ' Cancel (Esc)') : null));
   }
 

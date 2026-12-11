@@ -1,67 +1,138 @@
 /* ==========================================================================
-   Combat screen: two-column layout (battlefield + battle log), action panel,
-   turn order, interlude overlay, combat log viewer.
+   Combat screen: battlefield (title line and the two card rows) beside a side
+   column holding the battle log and the selected hero's orders; turn order,
+   interlude overlay, combat log viewer.
    ========================================================================== */
-.combat-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; position: relative; }
+/* Wider than other pages: the side column takes room the cards would otherwise need */
+main:has(> .screen-combat) { max-width: 1680px; }
+.combat-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; position: relative; }
 .combat-layout.animating .tcg-card, .combat-layout.animating .ability-btn { pointer-events: none; }
-.combat-main { position: relative; min-width: 0; }
-.combat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
-.combat-head h1 { margin-bottom: 2px; }
-.row-label { margin: 8px 0 0; font-size: 1rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); }
-.team-row { padding-top: 22px; }
+/*
+ * The battlefield is one grid: cards up the middle, the title, wave and row labels in the
+ * gap to their left, the page buttons in the gap to their right. Nothing takes a line of its
+ * own above the cards, so the enemy row starts at the top of the page.
+ * The header and rows are display: contents so their pieces join this grid; reading order stays
+ * title, enemies, party.
+ */
+.combat-main {
+  position: relative; min-width: 0; display: grid; column-gap: 16px; align-items: start;
+  grid-template-columns: minmax(140px, 1fr) minmax(0, max-content) minmax(120px, 1fr);
+  grid-template-rows: auto auto 1fr auto;
+}
+.combat-head, .battle-row { display: contents; }
+.combat-head h1 { grid-row: 1; grid-column: 1; margin: 6px 0 4px; font-size: 1.6rem; line-height: 1.15; display: flex; align-items: center; gap: 10px; }
+/* A fixed-width icon, so the wave line below can start exactly where the name does */
+.dungeon-icon { font-size: 2.2rem; line-height: 1; flex: none; width: 2.6rem; text-align: center; }
+/* min-content puts each word of the name on its own line, stacked beside the icon */
+.dungeon-name { width: min-content; }
+.combat-meta { grid-row: 2; grid-column: 1; font-size: 0.9rem; line-height: 1.5; margin-left: calc(2.6rem + 10px); }
+.combat-head .header-actions { grid-row: 1 / 4; grid-column: 3; justify-self: end; flex-direction: column; align-items: stretch; margin-top: 6px; }
+.combat-head .header-actions button { margin: 0; }
+.enemy-row { grid-row: 1 / 4; grid-column: 2; }
+.team-row { grid-row: 4; grid-column: 2; padding-top: 22px; }
+.row-label { grid-column: 1; margin: 16px 0 0; font-size: 1rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); }
+.battle-row:has(.enemy-row) .row-label { grid-row: 3; }
+.battle-row:has(.team-row) .row-label { grid-row: 4; margin-top: 46px; }
 
-.action-panel { background: var(--card-background); border: 2px solid var(--border); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0; text-align: center; }
-.action-panel h2 { margin: 4px 0; }
-.ability-btn { display: inline-flex; align-items: center; gap: 6px; }
+/* Orders for the selected hero, in the side column under the log */
+.action-panel { text-align: center; }
+.action-panel h2 { margin: 2px 0 6px; font-size: 1.1rem; }
+.ability-list { display: flex; flex-direction: column; gap: 4px; }
+.ability-list .ability-btn { margin: 0; width: 100%; }
+.ability-btn { display: inline-flex; align-items: center; gap: 6px; text-align: left; }
 .ability-btn.active { border-color: var(--red); box-shadow: 0 0 10px var(--red); }
 .ability-btn .key { font: bold 11px var(--font-ui); background: #0005; border-radius: 4px; padding: 1px 5px; color: var(--text-muted); }
 .hint { color: var(--text-muted); font-size: 0.9rem; margin: 6px 0 2px; }
 
-.turn-order { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; font-size: 0.9rem; margin: 6px 0; }
+.turn-order { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; font-size: 0.9rem; margin: 8px 0 0; }
 .turn-order .help-icon { margin-left: 0; } /* it leads the line, so the gap is enough */
 .turn-chip { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-family: var(--font-ui); font-size: 0.8rem; }
 .turn-chip.hero { border-color: var(--green); }
 .turn-chip.enemy { border-color: var(--red); }
 
-.execute { min-width: 220px; }
+.execute { width: 100%; margin: 8px 0 0; }
 
+/* Side column: pinned to the window's height; the log gets whatever the orders leave */
 .combat-side {
-  position: sticky; top: 70px; background: var(--card-background); border: 2px solid var(--border); border-radius: var(--radius);
-  padding: 4px 12px 12px; max-height: calc(100vh - 90px); display: flex; flex-direction: column;
+  position: sticky; top: 70px; height: calc(100dvh - 100px); min-height: 420px;
+  display: flex; flex-direction: column; gap: 10px;
 }
-.combat-side h2 { margin: 8px 0 4px; }
+.side-log, .side-orders { background: var(--card-background); border: 2px solid var(--border); border-radius: var(--radius); padding: 4px 12px 12px; }
+.side-log { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.side-log h2 { margin: 8px 0 4px; }
+/* Orders always show in full (Execute must never scroll out of sight); the log gives up the room */
+.side-orders { flex: none; padding-top: 8px; }
+.combat-side .combat-log { max-height: none; min-height: 48px; }
+
 .combat-log-wrap { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.log-controls { display: flex; flex-direction: column; gap: 5px; margin: 4px 0; max-height: 38%; overflow-y: auto; flex: none; }
-.log-group { display: flex; flex-wrap: wrap; gap: 3px; padding: 5px; border: 1px solid var(--border); border-radius: 6px; }
-.log-group > .log-btn:first-child { flex: 1 1 100%; text-align: left; }
-.log-btn { padding: 3px 9px; margin: 1px; font-size: 12px; border-width: 1px; }
+/* One row: the wave and round dropdowns at an equal width that fits "All rounds"; Current takes the rest */
+.log-controls { display: flex; gap: 6px; margin: 4px 0 6px; flex: none; }
+.log-controls > * { min-width: 0; margin: 0; }
+.log-current { flex: 1 1 0; padding-left: 6px; padding-right: 6px; }
+.log-select { flex: 0 0 92px; padding: 4px 4px; font-size: 13px; border-width: 1px; cursor: pointer; }
+.log-select:disabled { opacity: 0.5; cursor: default; }
+.log-btn { padding: 4px 9px; font-size: 13px; border-width: 1px; }
 .log-btn.active { background: var(--gold); color: #1a1409; border-color: var(--gold); font-weight: bold; }
 .combat-log { overflow-y: auto; flex: 1; min-height: 160px; max-height: 52vh; font-size: 13px; color: var(--text-muted); padding: 4px 2px; }
 .log-heading { color: var(--gold); font-weight: bold; margin-top: 8px; }
 .log-heading:first-child { margin-top: 0; }
 .log-line { padding: 1px 0; }
-.combat-log-wrap.large { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; background: var(--card-background); border: 2px solid var(--border); border-radius: var(--radius); padding: 12px; }
-.combat-log-wrap.large .log-controls { max-height: min(60vh, 560px); }
+.combat-log-wrap.large { gap: 8px; background: var(--card-background); border: 2px solid var(--border); border-radius: var(--radius); padding: 12px; }
+.combat-log-wrap.large .log-controls { max-width: 420px; }
+.combat-log-wrap.large .log-select { flex: 1 1 0; }
 .combat-log-wrap.large .combat-log { max-height: min(60vh, 560px); font-size: 15px; line-height: 1.55; }
 
 .interlude { position: absolute; inset: -8px; z-index: 50; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--background) 75%, transparent); backdrop-filter: blur(2px); border-radius: var(--radius); }
 .interlude-box { background: var(--card-background); border: 3px solid var(--gold); border-radius: 14px; padding: 20px 28px; text-align: center; box-shadow: 0 10px 40px #000c; max-width: 420px; animation: pop-in 0.3s ease-out; }
 @keyframes pop-in { from { transform: scale(0.85); opacity: 0; } }
 
+/* One column: orders come right after the cards, then the log */
 @media (max-width: 900px) {
   .combat-layout { grid-template-columns: 1fr; }
-  .combat-side { position: static; max-height: 440px; }
-  .combat-log-wrap.large { grid-template-columns: 1fr; }
-  .combat-log-wrap.large .log-controls { max-height: 200px; }
+  .combat-side { position: static; height: auto; min-height: 0; }
+  .side-orders { order: -1; max-height: none; }
+  .side-log { max-height: 440px; }
+}
+/*
+ * Plain flow, as on main: a title line, then each label above its row. Used when the window is
+ * too narrow for gutters beside three cards, and when it is tall enough that the title and labels
+ * no longer need to share the cards' height.
+ */
+@media (max-width: 1180px), (min-height: 950px) {
+  .combat-main { display: block; }
+  .combat-head { display: flex; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; }
+  .combat-head h1 { margin: 0; gap: 8px; }
+  .dungeon-icon { font-size: inherit; width: auto; }
+  .combat-meta { margin-left: 0; }
+  .dungeon-name { width: auto; }
+  .combat-head .header-actions { margin: 0 0 0 auto; align-self: center; flex-direction: row; }
+  .battle-row { display: block; }
+  .row-label, .battle-row:has(.team-row) .row-label { margin: 8px 0 0; }
+  .battle-row:has(.team-row) .row-label { margin-bottom: 24px; } /* clear of the ACTING tag */
 }
 
-/* Shorter screens: compact battlefield cards so both rows and the actions fit. */
-@media (max-height: 1000px) and (min-width: 521px) {
+/*
+ * Window height decides how much of the battlefield is squeezed:
+ *   950px+    title line and labels back on top (above); full cards
+ *   840-949   full cards, title in the left gap
+ *   under 840 compact cards with shorter portraits (here), flatter still under 770
+ * and from ROOMY_QUERY in CombatScreen.js (1175px+) the orders go back under the cards too.
+ */
+@media (height < 840px) and (min-width: 521px) {
   .combat-main .tcg-card { flex-basis: 190px; width: 190px; min-height: 270px; padding: 10px 10px 24px; margin: 10px 6px 16px; font-size: 12px; }
-  .combat-main .tcg-portrait { width: 140px; height: 96px; }
-  .combat-main .tcg-portrait span { font-size: 48px; }
+  .combat-main .tcg-portrait { width: 140px; height: 76px; }
+  .combat-main .tcg-portrait span { font-size: 40px; }
   .combat-main .tcg-ribbon { font-size: 14px; }
   .combat-main .team-row { padding-top: 18px; }
+}
+/* Very short windows (a laptop at 125% zoom): flatter portraits and a tighter text box. */
+@media (height < 770px) and (min-width: 521px) {
+  .combat-main .tcg-portrait { height: 62px; }
+  .combat-main .tcg-portrait span { font-size: 34px; }
+  .combat-main .tcg-textbox { padding: 13px 6px 8px; }
+  main:has(> .screen-combat) { padding-top: 10px; padding-bottom: 6px; }
+  .combat-side { top: 64px; height: calc(100dvh - 82px); }
+  .side-orders .ability-btn { padding-top: 5px; padding-bottom: 5px; }
 }
 
 @media (max-width: 520px) {
@@ -89,3 +160,17 @@
 @media (prefers-reduced-motion: reduce) { [data-motion="system"] .coach-hint.placed { animation: none; } }
 /* In the page above Execute Round instead of floating, so it covers nothing */
 .coach-hint.coach-inline { position: relative; margin: 12px auto 14px; }
+
+/* Roomy windows (set by CombatScreen from ROOMY_QUERY): main's original layout, the orders in a
+   panel under the cards and the side column all battle log */
+.roomy .action-panel { background: var(--card-background); border: 2px solid var(--border); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0; }
+.roomy .action-panel h2 { margin: 4px 0 8px; font-size: 1.3rem; }
+.roomy .ability-list { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.roomy .ability-list .ability-btn { width: auto; }
+.roomy .turn-order { margin: 6px 0; }
+.roomy .execute-row { display: flex; justify-content: center; }
+.roomy .execute { width: auto; min-width: 220px; margin: 2px 0 0; }
+/* The side column holds only the log here, so it grows with the log (as on main) instead of filling the window */
+.roomy .combat-side { height: auto; min-height: 0; max-height: calc(100dvh - 100px); }
+.roomy .side-log { flex: none; }
+.roomy .combat-side .combat-log { min-height: 160px; max-height: 52vh; }
