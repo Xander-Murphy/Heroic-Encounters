@@ -23,8 +23,9 @@ export class PlayScreen extends Screen {
 
   enter() {
     const available = new Set(this.services.progression.availableHeroes().map((hero) => hero.id));
-    this.team = this.app.session.lastTeam.filter((id) => available.has(id));
-    const lastDungeon = this.services.library.get(this.app.session.lastDungeonId);
+    // Only the player's own picks from an earlier visit (see GameSession.playTeam), never a run's party
+    this.team = this.app.session.playTeam.filter((id) => available.has(id));
+    const lastDungeon = this.services.library.get(this.app.session.playDungeonId);
     this.dungeonId = lastDungeon && this.services.progression.isDungeonAvailable(lastDungeon) ? lastDungeon.id : null;
     this.filter = 'all';
     this.listen('content.imported', () => this.refresh());
@@ -77,6 +78,7 @@ export class PlayScreen extends Screen {
     if (index >= 0) this.team.splice(index, 1);
     else if (this.team.length < TEAM_SIZE) this.team.push(id);
     else this.app.toaster.show('Your party is full. Click a chosen hero to swap them out.', { icon: 'ℹ️' });
+    this.app.session.playTeam = [...this.team];
     this.refresh();
   }
 
@@ -155,7 +157,7 @@ export class PlayScreen extends Screen {
         class: ['dungeon-card', `theme-${dungeon.theme}`, this.dungeonId === dungeon.id && 'selected', !unlocked && 'locked'],
         disabled: !playable || !unlocked,
         'aria-pressed': String(this.dungeonId === dungeon.id),
-        onclick: () => { this.dungeonId = dungeon.id; this.refresh(); },
+        onclick: () => { this.dungeonId = dungeon.id; this.app.session.playDungeonId = dungeon.id; this.refresh(); },
       },
       h('div', { class: 'dungeon-icon' }, unlocked ? dungeon.icon : '🔒'),
       h('div', { class: 'dungeon-info' },

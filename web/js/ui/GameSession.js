@@ -24,8 +24,10 @@ export class GameSession {
     this.services = services;
     this.adapter = adapter;
     this.run = null;
-    this.lastTeam = [];
-    this.lastDungeonId = null;
+    // What the player picked on the Play screen, so leaving it and coming back keeps their picks.
+    // Only PlayScreen writes these: starting a run (tutorial, daily, resumed save) never picks for them.
+    this.playTeam = [];
+    this.playDungeonId = null;
     this.save = null; // { version, recipe, steps, check }
   }
 
@@ -43,8 +45,6 @@ export class GameSession {
     const { profile } = progression;
     const problem = progression.partyProblem(library.get(dungeonId), heroIds);
     if (problem) throw new Error(problem);
-    this.lastTeam = [...heroIds];
-    this.lastDungeonId = dungeonId;
     const recipe = {
       kind: 'normal',
       dungeonId,
@@ -65,9 +65,6 @@ export class GameSession {
     const { profile } = this.services.progression;
     const { dungeonId, heroIds, waves, modifier } = TUTORIAL_RUN;
     this.services.onboarding.startTutorialHints();
-    // Next time, the Play screen starts from this party (the trial heroes drop out until unlocked)
-    this.lastTeam = [...heroIds];
-    this.lastDungeonId = dungeonId;
     return this.#begin({
       kind: 'tutorial',
       dungeonId,
@@ -168,10 +165,6 @@ export class GameSession {
       }
       if (JSON.stringify(this.#checksum()) !== JSON.stringify(save.check)) throw new Error('Replay diverged');
       this.save = save;
-      if (save.recipe.kind === 'normal' || save.recipe.kind === 'tutorial') {
-        this.lastTeam = [...save.recipe.heroIds];
-        this.lastDungeonId = save.recipe.dungeonId;
-      }
       return true;
     } catch {
       this.run = null;
